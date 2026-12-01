@@ -726,5 +726,95 @@ void main() {
         textScale: 1.0,
       );
     });
+
+    testWidgets('AdminHomeScreen (dengan bengkel & moderasi ulasan) tidak overflow lintas resolusi', (tester) async {
+      const sampleAdminScreen = AdminHomeScreen(
+        previewPendingWorkshops: <AdminPendingWorkshopItem>[
+          AdminPendingWorkshopItem(
+            id: 'ws-p-01',
+            name: 'Bengkel Maju Jaya Lhokseumawe Timur Raya',
+            address: 'Jl. Medan - Banda Aceh Km 274, Muara Dua, Kota Lhokseumawe',
+            serviceRegion: 'Kota Lhokseumawe',
+          ),
+        ],
+        previewReviews: <AdminReviewItem>[
+          AdminReviewItem(
+            id: 'rev-p-01',
+            rating: 5,
+            comment: 'Pelayanan sangat cepat dan ramah di lokasi mogok malam hari.',
+            isPublicApproved: false,
+          ),
+          AdminReviewItem(
+            id: 'rev-p-02',
+            rating: 4,
+            comment: 'Sudah tayang untuk publik dan bebas informasi sensitif.',
+            isPublicApproved: true,
+          ),
+        ],
+      );
+
+      await testScreenOverflow(
+        tester,
+        screen: sampleAdminScreen,
+        screenName: 'AdminHomeScreen (320px @ 1.3x)',
+        width: 320,
+        height: 640,
+        textScale: 1.3,
+      );
+
+      await testScreenOverflow(
+        tester,
+        screen: sampleAdminScreen,
+        screenName: 'AdminHomeScreen (360px @ 1.5x)',
+        width: 360,
+        height: 800,
+        textScale: 1.5,
+      );
+
+      await testScreenOverflow(
+        tester,
+        screen: sampleAdminScreen,
+        screenName: 'AdminHomeScreen (Landscape 640x360)',
+        width: 640,
+        height: 360,
+        textScale: 1.0,
+      );
+
+      await testScreenOverflow(
+        tester,
+        screen: sampleAdminScreen,
+        screenName: 'AdminHomeScreen (Desktop 1280x800)',
+        width: 1280,
+        height: 800,
+        textScale: 1.0,
+      );
+    });
+
+    testWidgets('WorkshopDetailScreen, TutorialsScreen, NotificationsScreen tidak overflow di 320x640 @ 1.3x & Desktop', (tester) async {
+      for (final entry in <({String name, Widget widget})>[
+        (name: 'WorkshopDetailScreen', widget: const WorkshopDetailScreen(workshopId: 'ws-01')),
+        (name: 'TutorialsScreen', widget: const TutorialsScreen()),
+        (name: 'NotificationsScreen', widget: const NotificationsScreen()),
+        (name: 'NotificationSettingsScreen', widget: const NotificationSettingsScreen()),
+      ]) {
+        await testScreenOverflow(
+          tester,
+          screen: entry.widget,
+          screenName: '${entry.name} (320px @ 1.3x)',
+          width: 320,
+          height: 640,
+          textScale: 1.3,
+        );
+
+        await testScreenOverflow(
+          tester,
+          screen: entry.widget,
+          screenName: '${entry.name} (Desktop 1280x800)',
+          width: 1280,
+          height: 800,
+          textScale: 1.0,
+        );
+      }
+    });
   });
 }

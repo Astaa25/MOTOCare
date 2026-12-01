@@ -85,7 +85,14 @@ class AdminPendingWorkshopItem {
 
 /// Dashboard Khusus Administrator MotoCare (Sesuai UC-07 & Sequence Diagram Data Mekanik)
 class AdminHomeScreen extends ConsumerStatefulWidget {
-  const AdminHomeScreen({super.key});
+  const AdminHomeScreen({
+    super.key,
+    this.previewPendingWorkshops = const <AdminPendingWorkshopItem>[],
+    this.previewReviews = const <AdminReviewItem>[],
+  });
+
+  final List<AdminPendingWorkshopItem> previewPendingWorkshops;
+  final List<AdminReviewItem> previewReviews;
 
   @override
   ConsumerState<AdminHomeScreen> createState() => _AdminHomeScreenState();
@@ -112,6 +119,12 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.previewPendingWorkshops.isNotEmpty) {
+      _pendingWorkshops.addAll(widget.previewPendingWorkshops);
+    }
+    if (widget.previewReviews.isNotEmpty) {
+      _reviewsForModeration.addAll(widget.previewReviews);
+    }
     if (_isLiveSupabase) {
       Future.microtask(_loadAdminDashboard);
     } else {
@@ -1002,30 +1015,28 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: AppColors.border),
                       ),
-                      child: Row(
-                        children: <Widget>[
-                          const Icon(Icons.store_mall_directory_rounded, color: AppColors.primary),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  ws.name,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${ws.serviceRegion} • ${ws.address}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isCompact = constraints.maxWidth < 310;
+                          final info = Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                ws.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${ws.serviceRegion} • ${ws.address}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                              ),
+                            ],
+                          );
+                          final actionButton = ElevatedButton(
                             key: Key('admin_verify_workshop_${ws.id}'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primary,
@@ -1035,15 +1046,46 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
                             onPressed: () => _approveWorkshop(index),
-                            child: const Text('Verifikasi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                          ),
-                        ],
+                            child: const Text(
+                              'Verifikasi',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          );
+                          if (isCompact) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    const Icon(Icons.store_mall_directory_rounded, color: AppColors.primary),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: info),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                actionButton,
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: <Widget>[
+                              const Icon(Icons.store_mall_directory_rounded, color: AppColors.primary),
+                              const SizedBox(width: 12),
+                              Expanded(child: info),
+                              const SizedBox(width: 8),
+                              actionButton,
+                            ],
+                          );
+                        },
                       ),
                     );
                   }),
                 ],
 
-                if (_isLiveSupabase) ...<Widget>[
+                if (_isLiveSupabase || _reviewsForModeration.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 20),
                   Row(
                     children: <Widget>[
@@ -1097,29 +1139,43 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
                           children: <Widget>[
                             Row(
                               children: <Widget>[
-                                const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 16),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${rev.rating}/5',
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                                ),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: rev.isPublicApproved
-                                        ? const Color(0xFFDCFCE7)
-                                        : const Color(0xFFFEF3C7),
-                                    borderRadius: BorderRadius.circular(8),
+                                Expanded(
+                                  child: Row(
+                                    children: <Widget>[
+                                      const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 16),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          '${rev.rating}/5',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  child: Text(
-                                    rev.isPublicApproved ? 'Tayang Publik' : 'Tersembunyi',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
                                       color: rev.isPublicApproved
-                                          ? const Color(0xFF15803D)
-                                          : const Color(0xFFB45309),
+                                          ? const Color(0xFFDCFCE7)
+                                          : const Color(0xFFFEF3C7),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      rev.isPublicApproved ? 'Tayang Publik' : 'Tersembunyi',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: rev.isPublicApproved
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFFB45309),
+                                      ),
                                     ),
                                   ),
                                 ),

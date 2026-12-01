@@ -283,12 +283,14 @@ class _WorkshopDetailScreenState extends ConsumerState<WorkshopDetailScreen> {
                                 color: AppColors.primary,
                               ),
                               SizedBox(width: 6),
-                              Text(
-                                'Jam Operasional',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
+                              Expanded(
+                                child: Text(
+                                  'Jam Operasional',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -321,12 +323,14 @@ class _WorkshopDetailScreenState extends ConsumerState<WorkshopDetailScreen> {
                                 color: AppColors.primary,
                               ),
                               SizedBox(width: 6),
-                              Text(
-                                'Nomor Kontak',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
+                              Expanded(
+                                child: Text(
+                                  'Nomor Kontak',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -375,12 +379,14 @@ class _WorkshopDetailScreenState extends ConsumerState<WorkshopDetailScreen> {
                                 color: Colors.amber,
                               ),
                               SizedBox(width: 6),
-                              Text(
-                                'Rating Pengguna',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
+                              Expanded(
+                                child: Text(
+                                  'Rating Pengguna',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ],
