@@ -28,8 +28,9 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 24.0),
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
@@ -72,10 +73,12 @@ class EmptyState extends StatelessWidget {
             ),
             if (actionLabel != null && onAction != null) ...<Widget>[
               const SizedBox(height: 24),
-              PrimaryButton(
-                label: actionLabel!,
-                onPressed: onAction,
-                width: 220,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 240),
+                child: PrimaryButton(
+                  label: actionLabel!,
+                  onPressed: onAction,
+                ),
               ),
             ],
             if (secondaryActionLabel != null && onSecondaryAction != null) ...<Widget>[
@@ -84,6 +87,7 @@ class EmptyState extends StatelessWidget {
                 onPressed: onSecondaryAction,
                 child: Text(
                   secondaryActionLabel!,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.primaryText,
                     fontWeight: FontWeight.w600,

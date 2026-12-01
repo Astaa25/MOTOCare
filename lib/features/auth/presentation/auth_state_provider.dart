@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/env.dart';
 import '../../profile/domain/user_profile.dart';
@@ -51,19 +52,39 @@ class AuthState {
 /// Notifier pengelola autentikasi dan profil pengguna
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _repository;
+  StreamSubscription<UserProfile?>? _authSub;
 
   AuthNotifier(this._repository) : super(const AuthState()) {
     _initSession();
+    _authSub = _repository.authStateChanges.listen((user) {
+      if (state.isInitialized) {
+        state = AuthState(
+          user: user,
+          isLoading: false,
+          isInitialized: true,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _initSession() async {
     final result = await _repository.getCurrentUser();
     result.when(
       onSuccess: (user) {
-        state = state.copyWith(user: user, isInitialized: true);
+        state = state.copyWith(
+          user: user,
+          isInitialized: true,
+          clearUser: user == null,
+        );
       },
       onFailure: (_) {
-        state = state.copyWith(isInitialized: true);
+        state = state.copyWith(isInitialized: true, clearUser: true);
       },
     );
   }
@@ -97,6 +118,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String password,
     required String fullName,
     required String phone,
+    String role = 'owner',
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     final result = await _repository.signUp(
@@ -104,6 +126,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       password: password,
       fullName: fullName,
       phone: phone,
+      role: role,
     );
 
     return result.when(

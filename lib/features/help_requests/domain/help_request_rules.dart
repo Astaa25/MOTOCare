@@ -30,25 +30,26 @@ class HelpRequestRules {
   static const double minLng = 96.80;
   static const double maxLng = 97.50;
 
-  /// Memeriksa apakah koordinat atau nama wilayah berada dalam cakupan layanan
+  /// Memeriksa apakah koordinat atau nama wilayah berada dalam cakupan layanan.
+  /// Koordinat GPS aktual selalu diprioritaskan di atas teks cityRegency.
   static bool isWithinServiceArea({
     double? latitude,
     double? longitude,
     String? cityRegency,
   }) {
-    if (cityRegency != null && cityRegency.isNotEmpty) {
-      final clean = cityRegency.toLowerCase();
-      if (clean.contains('lhokseumawe') || clean.contains('aceh utara')) {
-        return true;
-      }
-    }
     if (latitude != null && longitude != null) {
       return latitude >= minLat &&
           latitude <= maxLat &&
           longitude >= minLng &&
           longitude <= maxLng;
     }
-    return true;
+    if (cityRegency != null && cityRegency.isNotEmpty) {
+      final clean = cityRegency.toLowerCase();
+      if (clean.contains('lhokseumawe') || clean.contains('aceh utara')) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Validasi alamat atau lokasi: minimal 5 karakter atau GPS tersedia (PRD 6.7)

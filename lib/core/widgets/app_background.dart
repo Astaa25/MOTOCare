@@ -40,9 +40,11 @@ class AppBackground extends StatelessWidget {
 
     return Container(
       decoration: decoration,
-      child: CustomPaint(
-        painter: const _AtelierContourPainter(),
-        child: child,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: const _AtelierContourPainter(),
+          child: child,
+        ),
       ),
     );
   }

@@ -38,9 +38,32 @@ class _FakeHelpRequestRepository implements HelpRequestRepository {
     String requestId,
     dynamic nextStatus, {
     Mechanic? assignedMechanic,
+    double? estimatedCost,
+    String? rejectionReason,
   }) async {
     throw UnimplementedError();
   }
+
+  @override
+  Future<void> submitReview({
+    required String requestId,
+    required int rating,
+    required String comment,
+    String? mechanicId,
+    String? workshopId,
+  }) async {}
+
+  @override
+  Future<List<ServiceRequest>> getMechanicHistory(String mechanicId) async =>
+      const <ServiceRequest>[];
+
+  @override
+  Future<List<Map<String, dynamic>>> getPublicReviews({
+    String? mechanicId,
+    String? workshopId,
+    int limit = 10,
+  }) async =>
+      const <Map<String, dynamic>>[];
 
   @override
   Future<void> expireStaleRequests() async {}

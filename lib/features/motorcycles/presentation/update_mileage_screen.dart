@@ -5,6 +5,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/error_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -115,6 +116,9 @@ class _UpdateMileageScreenState extends ConsumerState<UpdateMileageScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        leading: AppBarBackButton(
+          fallbackRoute: '/motors/${widget.motorcycleId}',
+        ),
         title: const Text('Perbarui Kilometer'),
       ),
       body: SafeArea(
@@ -149,15 +153,17 @@ class _UpdateMileageScreenState extends ConsumerState<UpdateMileageScreen> {
                         children: <Widget>[
                           Row(
                             children: <Widget>[
-                              const Icon(Icons.two_wheeler_rounded, color: AppColors.primary),
+                              const Icon(Icons.two_wheeler_rounded, color: AppColors.softPeach),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   motor.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
+                                    color: Colors.white,
                                   ),
                                 ),
                               ),
@@ -168,16 +174,20 @@ class _UpdateMileageScreenState extends ConsumerState<UpdateMileageScreen> {
                             'Catatan Kilometer Saat Ini',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.textSecondary,
+                              color: Color(0xFFD5E5E3),
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            AppFormatters.mileage(motor.currentMileage),
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryText,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              AppFormatters.mileage(motor.currentMileage),
+                              style: const TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -185,7 +195,7 @@ class _UpdateMileageScreenState extends ConsumerState<UpdateMileageScreen> {
                             'Pembaruan terakhir: ${AppFormatters.dateShort(motor.mileageUpdatedAt)}',
                             style: const TextStyle(
                               fontSize: 12,
-                              color: AppColors.textSecondary,
+                              color: Color(0xFFB0CCC7),
                             ),
                           ),
                         ],

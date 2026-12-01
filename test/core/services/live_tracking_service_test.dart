@@ -107,5 +107,101 @@ void main() {
       service.stopBroadcastingLocation('req-test-01');
       expect(service.isBroadcasting('req-test-01'), isFalse);
     });
+
+    test('translateOsrmManeuver memetakan instruksi belokan bahasa Indonesia secara akurat', () {
+      final left = LiveTrackingService.translateOsrmManeuver(
+        type: 'turn',
+        modifier: 'left',
+        roadName: 'Jl. Merdeka',
+      );
+      expect(left.maneuverType, equals('left'));
+      expect(left.instruction, contains('Belok kiri ke Jl. Merdeka'));
+
+      final right = LiveTrackingService.translateOsrmManeuver(
+        type: 'turn',
+        modifier: 'right',
+        roadName: 'Jl. Samudera',
+      );
+      expect(right.maneuverType, equals('right'));
+      expect(right.instruction, contains('Belok kanan ke Jl. Samudera'));
+
+      final arrive = LiveTrackingService.translateOsrmManeuver(
+        type: 'arrive',
+        modifier: '',
+        roadName: '',
+      );
+      expect(arrive.maneuverType, equals('arrive'));
+      expect(arrive.instruction, contains('hampir tiba'));
+    });
+
+    test('fetchOsrmNavigationRoute & updateMechanicOrigin menghasilkan waypoints dan steps lengkap', () async {
+      final routeData = await LiveTrackingService.fetchOsrmNavigationRoute(
+        startLat: 5.1900,
+        startLng: 97.1500,
+        destLat: 5.1800,
+        destLng: 97.1400,
+      );
+      expect(routeData.waypoints.length, greaterThan(10));
+      expect(routeData.steps, isNotEmpty);
+      expect(routeData.totalDistanceMeters, greaterThan(0));
+
+      final stream = service.watchMechanicLocation(
+        requestId: 'req-origin-test',
+        destLat: 5.1800,
+        destLng: 97.1400,
+        initialMechLat: 5.1850,
+        initialMechLng: 97.1450,
+      );
+      final first = await stream.first;
+      expect(first.fullRouteWaypoints, isNotEmpty);
+      expect(first.currentInstruction, isNotEmpty);
+
+      await service.updateMechanicOrigin(
+        requestId: 'req-origin-test',
+        lat: 5.2000,
+        lng: 97.1600,
+        asRealGps: true,
+      );
+      final latest = service.getLatestLocation('req-origin-test');
+      expect(latest, isNotNull);
+      expect(latest!.isUsingRealGps, isTrue);
+    });
+
+    test('MechanicLocationUpdate tidak pernah menandai tiba saat rute jalan belum tersedia atau loading', () {
+      final loadingUpdate = MechanicLocationUpdate(
+        requestId: 'req-loading',
+        mechanicId: 'mech-1',
+        mechanicName: 'Mekanik',
+        latitude: 5.18,
+        longitude: 97.14,
+        heading: 0,
+        distanceKm: 0.0,
+        etaMinutes: 0,
+        isLoadingRoute: true,
+        isRoadRouteAvailable: false,
+        timestamp: DateTime.now(),
+      );
+      expect(loadingUpdate.isArrived, isFalse);
+
+      final failedRouteFar = MechanicLocationUpdate(
+        requestId: 'req-failed',
+        mechanicId: 'mech-1',
+        mechanicName: 'Mekanik',
+        latitude: 5.19,
+        longitude: 97.15,
+        heading: 0,
+        distanceKm: 0.0,
+        etaMinutes: 0,
+        isLoadingRoute: false,
+        isRoadRouteAvailable: false,
+        straightLineDistanceKm: 1.8,
+        routeStatusError: 'OSRM unreachable',
+        timestamp: DateTime.now(),
+      );
+      expect(failedRouteFar.isArrived, isFalse);
+
+      final failedRouteArrived = failedRouteFar.copyWith(straightLineDistanceKm: 0.02);
+      expect(failedRouteArrived.isArrived, isTrue);
+    });
   });
 }

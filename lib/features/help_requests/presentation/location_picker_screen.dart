@@ -4,9 +4,11 @@ import '../../../core/services/maps_places_service.dart';
 import '../../../core/services/user_location_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/animated_loading.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../domain/help_request_rules.dart';
+import 'location_access_dialogs.dart';
 import 'widgets/mini_map_picker_preview.dart';
 
 /// Draf lokasi yang dipilih atau diketik pengguna
@@ -38,10 +40,10 @@ class LocationDraft {
 final locationDraftProvider = StateProvider<LocationDraft>((ref) {
   final global = ref.watch(globalUserLocationProvider);
   return LocationDraft(
-    addressText: global.formattedAddress ?? 'Jl. Merdeka, Banda Sakti, Kota Lhokseumawe',
+    addressText: global.hasLocation ? (global.formattedAddress ?? '') : '',
     cityRegency: global.cityRegency,
-    latitude: global.latitude ?? 5.1801,
-    longitude: global.longitude ?? 97.1396,
+    latitude: global.latitude,
+    longitude: global.longitude,
   );
 });
 
@@ -63,11 +65,15 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
   late final TextEditingController _addressController;
   late final TextEditingController _landmarkController;
 
-  String _cityRegency = 'Kota Lhokseumawe';
+  String _cityRegency = '';
   double? _latitude;
   double? _longitude;
   List<PlaceSuggestion> _suggestions = <PlaceSuggestion>[];
   bool _isLoadingSuggestions = false;
+  bool _isDetectingGps = false;
+
+  bool get _isWidgetTestEnv =>
+      WidgetsBinding.instance.toString().contains('TestWidgetsFlutterBinding');
 
   @override
   void initState() {
@@ -80,6 +86,117 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
     _cityRegency = draft.cityRegency;
     _latitude = draft.latitude;
     _longitude = draft.longitude;
+
+    if (widget.initialDraft == null && _latitude == null && !_isWidgetTestEnv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _detectCurrentGpsLocation();
+        }
+      });
+    }
+  }
+
+  Future<void> _detectCurrentGpsLocation() async {
+    if (_isDetectingGps) return;
+    setState(() => _isDetectingGps = true);
+
+    final service = ref.read(userLocationServiceProvider);
+    final result = await service.requestCurrentLocation();
+    if (!mounted) return;
+    setState(() => _isDetectingGps = false);
+
+    if (result.status == LocationStatus.success ||
+        result.status == LocationStatus.outOfServiceArea) {
+      setState(() {
+        _latitude = result.latitude;
+        _longitude = result.longitude;
+        if (result.cityRegency.isNotEmpty) {
+          _cityRegency = result.cityRegency;
+        }
+        if (result.formattedAddress != null &&
+            result.formattedAddress!.isNotEmpty) {
+          _addressController.text = result.formattedAddress!;
+        }
+      });
+      ref.read(globalUserLocationProvider.notifier).setManualLocation(
+            address: _addressController.text.trim(),
+            cityRegency: _cityRegency,
+            latitude: _latitude,
+            longitude: _longitude,
+          );
+      _persistDraft();
+
+      if (result.status == LocationStatus.outOfServiceArea && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.errorMessage ??
+                  'Lokasi Anda saat ini berada di luar jangkauan layanan MotoCare.',
+            ),
+            backgroundColor: AppColors.warning,
+          ),
+        );
+      }
+    } else if (result.status == LocationStatus.permissionDenied ||
+        result.status == LocationStatus.permissionDeniedForever) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => LocationPermissionDialog(
+          isPermanentlyDenied:
+              result.status == LocationStatus.permissionDeniedForever,
+          onRetry: () async {
+            Navigator.pop(ctx);
+            if (result.status == LocationStatus.permissionDeniedForever) {
+              await service.openAppSettings();
+            } else {
+              _detectCurrentGpsLocation();
+            }
+          },
+          onManualInput: () => Navigator.pop(ctx),
+        ),
+      );
+    } else if (result.status == LocationStatus.serviceDisabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('GPS perangkat belum aktif. Silakan aktifkan GPS.'),
+          action: SnackBarAction(
+            label: 'Setelan',
+            textColor: Colors.white,
+            onPressed: () => service.openLocationSettings(),
+          ),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.errorMessage ?? 'Gagal membaca GPS saat ini.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onMapTapped(double newLat, double newLng) async {
+    setState(() {
+      _latitude = newLat;
+      _longitude = newLng;
+    });
+    _persistDraft();
+
+    if (!_isWidgetTestEnv) {
+      final geo = await ref
+          .read(userLocationServiceProvider)
+          .reverseGeocode(newLat, newLng);
+      if (!mounted) return;
+      setState(() {
+        _addressController.text = geo.address;
+        if (geo.city.isNotEmpty) {
+          _cityRegency = geo.city;
+        }
+      });
+      _persistDraft();
+    }
   }
 
   @override
@@ -133,8 +250,8 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
             ? suggestion.secondaryText
             : suggestion.mainText;
         _cityRegency = suggestion.cityRegency;
-        _latitude = suggestion.latitude ?? 5.1801;
-        _longitude = suggestion.longitude ?? 97.1396;
+        _latitude = suggestion.latitude;
+        _longitude = suggestion.longitude;
       }
     });
 
@@ -152,20 +269,31 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
     ref.read(locationDraftProvider.notifier).state = draft;
   }
 
+  String _inferCityFromAddress(String addressText) {
+    final lower = addressText.toLowerCase();
+    if (lower.contains('lhokseumawe')) return 'Kota Lhokseumawe';
+    if (lower.contains('aceh utara')) return 'Kabupaten Aceh Utara';
+    return '';
+  }
+
   void _submit() {
     final addressText = _addressController.text.trim();
     if (addressText.length < 5) return;
 
+    final resolvedCity = _cityRegency.isNotEmpty
+        ? _cityRegency
+        : _inferCityFromAddress(addressText);
+
     final inServiceArea = HelpRequestRules.isWithinServiceArea(
       latitude: _latitude,
       longitude: _longitude,
-      cityRegency: _cityRegency,
+      cityRegency: resolvedCity,
     );
     if (!inServiceArea) return;
 
     final result = LocationDraft(
       addressText: addressText,
-      cityRegency: _cityRegency,
+      cityRegency: resolvedCity,
       landmark: _landmarkController.text.trim().isNotEmpty ? _landmarkController.text.trim() : null,
       latitude: _latitude,
       longitude: _longitude,
@@ -188,16 +316,20 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
   Widget build(BuildContext context) {
     final addressText = _addressController.text.trim();
     final bool isAddressValid = addressText.length >= 5;
+    final String effectiveCity = _cityRegency.isNotEmpty
+        ? _cityRegency
+        : _inferCityFromAddress(addressText);
     final bool isAreaValid = HelpRequestRules.isWithinServiceArea(
       latitude: _latitude,
       longitude: _longitude,
-      cityRegency: _cityRegency,
+      cityRegency: effectiveCity,
     );
     final bool canConfirm = isAddressValid && isAreaValid;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/help/new'),
         title: const Text(
           'Ubah Lokasi',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -302,19 +434,63 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                   ],
                   const SizedBox(height: 16),
 
+                  // Tombol deteksi GPS perangkat saat ini
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      key: const Key('btn_picker_detect_gps'),
+                      onPressed: _isDetectingGps ? null : _detectCurrentGpsLocation,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        backgroundColor: AppColors.cream,
+                        side: const BorderSide(color: AppColors.peach),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          _isDetectingGps
+                              ? SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: FittedBox(
+                                    child: MotoCareLoadingIndicator.small(
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                )
+                              : const Icon(Icons.my_location_rounded, size: 18),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              _isDetectingGps
+                                  ? 'Mendeteksi lokasi GPS saat ini...'
+                                  : 'Gunakan Lokasi GPS Saya Saat Ini',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
                   // Pratinjau Mini Map dengan Marker Pin
                   MiniMapPickerPreview(
                     latitude: _latitude ?? 5.1801,
                     longitude: _longitude ?? 97.1396,
-                    address: addressText.isNotEmpty ? addressText : 'Lokasi Terpilih',
+                    hasSelectedPin: _latitude != null && _longitude != null,
+                    address: addressText.isNotEmpty ? addressText : 'Ketuk peta untuk pilih titik',
                     isWithinServiceArea: isAreaValid,
-                    onLocationChanged: (newLat, newLng) {
-                      setState(() {
-                        _latitude = newLat;
-                        _longitude = newLng;
-                      });
-                      _persistDraft();
-                    },
+                    onLocationChanged: _onMapTapped,
                   ),
                   const SizedBox(height: 16),
 

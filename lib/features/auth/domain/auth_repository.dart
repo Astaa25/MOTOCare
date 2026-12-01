@@ -15,6 +15,7 @@ abstract class AuthRepository {
     required String password,
     required String fullName,
     required String phone,
+    String role = 'owner',
   });
 
   /// Kirim tautan reset kata sandi

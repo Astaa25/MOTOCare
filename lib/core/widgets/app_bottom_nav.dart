@@ -181,28 +181,34 @@ class AppBottomNav extends ConsumerWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: List.generate(items.length, (index) {
-              final item = items[index];
-              final bool isSelected = path != null
-                  ? (path == item.route ||
-                      (item.route != '/home' && path.startsWith(item.route)))
-                  : (currentIndex == index);
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: SizedBox(
+              height: 60,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: List.generate(items.length, (index) {
+                  final item = items[index];
+                  final bool isSelected = path != null
+                      ? (path == item.route ||
+                          (item.route != '/home' && path.startsWith(item.route)))
+                      : (currentIndex == index);
 
-              return Expanded(
-                child: _buildNavItem(
-                  context,
-                  index: index,
-                  item: item,
-                  isSelected: isSelected,
-                  reduceMotion: reduceMotion,
-                  badgeCount: item.hasBadge ? notifCount : 0,
-                ),
-              );
-            }),
+                  return Expanded(
+                    child: _buildNavItem(
+                      context,
+                      index: index,
+                      item: item,
+                      isSelected: isSelected,
+                      reduceMotion: reduceMotion,
+                      badgeCount: item.hasBadge ? notifCount : 0,
+                    ),
+                  );
+                }),
+              ),
+            ),
           ),
         ),
       ),

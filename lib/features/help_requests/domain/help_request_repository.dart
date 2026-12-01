@@ -24,6 +24,27 @@ abstract class HelpRequestRepository {
     String requestId,
     RequestStatus nextStatus, {
     Mechanic? assignedMechanic,
+    double? estimatedCost,
+    String? rejectionReason,
+  });
+
+  /// Mengirim ulasan & rating nyata ke database
+  Future<void> submitReview({
+    required String requestId,
+    required int rating,
+    required String comment,
+    String? mechanicId,
+    String? workshopId,
+  });
+
+  /// Mengambil riwayat pekerjaan selesai milik mekanik tertentu
+  Future<List<ServiceRequest>> getMechanicHistory(String mechanicId);
+
+  /// Mengambil ulasan publik non-PII (dari view aman `reviews_public_summary`)
+  Future<List<Map<String, dynamic>>> getPublicReviews({
+    String? mechanicId,
+    String? workshopId,
+    int limit = 10,
   });
 
   /// Menandai permintaan pending yang telah melewati batas 15 menit menjadi expired

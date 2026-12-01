@@ -17,6 +17,7 @@ class Motorcycle {
   final String? transmission;
   final String? fuelType;
   final String? photoUrl;
+  final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -35,6 +36,7 @@ class Motorcycle {
     this.transmission,
     this.fuelType,
     this.photoUrl,
+    this.isActive = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -94,16 +96,20 @@ class Motorcycle {
     String? transmission,
     String? fuelType,
     String? photoUrl,
+    bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
+    final normalizedPlate = licensePlate != null
+        ? (licensePlate.trim().isEmpty ? null : licensePlate.trim().toUpperCase())
+        : this.licensePlate;
     return Motorcycle(
       id: id ?? this.id,
       userId: userId ?? this.userId,
       brand: brand ?? this.brand,
       model: model ?? this.model,
       productionYear: productionYear ?? this.productionYear,
-      licensePlate: licensePlate ?? this.licensePlate,
+      licensePlate: normalizedPlate,
       currentMileage: currentMileage ?? this.currentMileage,
       mileageUpdatedAt: mileageUpdatedAt ?? this.mileageUpdatedAt,
       color: color ?? this.color,
@@ -112,19 +118,21 @@ class Motorcycle {
       transmission: transmission ?? this.transmission,
       fuelType: fuelType ?? this.fuelType,
       photoUrl: photoUrl ?? this.photoUrl,
+      isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
   Map<String, dynamic> toJson() {
+    final cleanPlate = licensePlate?.trim().toUpperCase();
     return <String, dynamic>{
       'id': id,
       'user_id': userId,
       'brand': brand,
       'model': model,
       'production_year': productionYear,
-      'license_plate': licensePlate?.toUpperCase().trim(),
+      'license_plate': (cleanPlate != null && cleanPlate.isNotEmpty) ? cleanPlate : null,
       'current_mileage': currentMileage,
       'mileage_updated_at': mileageUpdatedAt.toIso8601String(),
       'color': color,
@@ -133,6 +141,7 @@ class Motorcycle {
       'transmission': transmission,
       'fuel_type': fuelType,
       'photo_url': photoUrl,
+      'is_active': isActive,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
@@ -140,13 +149,15 @@ class Motorcycle {
 
   factory Motorcycle.fromJson(Map<String, dynamic> json) {
     final rawCc = json['engine_cc'] ?? json['engineCc'];
+    final rawPlate = (json['license_plate'] ?? json['licensePlate']) as String?;
+    final cleanPlate = rawPlate?.trim().toUpperCase();
     return Motorcycle(
       id: json['id'] as String,
       userId: (json['owner_id'] ?? json['user_id'] ?? json['userId']) as String,
       brand: json['brand'] as String,
       model: json['model'] as String,
       productionYear: (json['production_year'] ?? json['productionYear']) as int,
-      licensePlate: (json['license_plate'] ?? json['licensePlate']) as String?,
+      licensePlate: (cleanPlate != null && cleanPlate.isNotEmpty) ? cleanPlate : null,
       currentMileage:
           (json['current_km'] ?? json['current_mileage'] ?? json['currentMileage'] ?? 0) as int,
       mileageUpdatedAt: json['mileage_updated_at'] != null
@@ -160,6 +171,7 @@ class Motorcycle {
       transmission: json['transmission'] as String?,
       fuelType: (json['fuel_type'] ?? json['fuelType']) as String?,
       photoUrl: (json['photo_url'] ?? json['photoUrl']) as String?,
+      isActive: (json['is_active'] ?? json['isActive'] ?? false) as bool,
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'] as String)
           : DateTime.now(),

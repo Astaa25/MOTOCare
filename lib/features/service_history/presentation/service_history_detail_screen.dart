@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/error_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
@@ -49,6 +50,7 @@ class ServiceHistoryDetailScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/service-history'),
         title: const Text('Detail Catatan Servis'),
       ),
       body: SafeArea(
@@ -117,7 +119,7 @@ class ServiceHistoryDetailScreen extends ConsumerWidget {
                                     style: const TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.w800,
-                                      color: AppColors.textPrimary,
+                                      color: Colors.white,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
@@ -126,7 +128,7 @@ class ServiceHistoryDetailScreen extends ConsumerWidget {
                                     style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w500,
-                                      color: AppColors.textSecondary,
+                                      color: Color(0xFFD5E5E3),
                                     ),
                                   ),
                                 ],
@@ -150,12 +152,16 @@ class ServiceHistoryDetailScreen extends ConsumerWidget {
                                     style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
-                                    AppFormatters.rupiah(service.cost),
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primaryText,
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      AppFormatters.rupiah(service.cost),
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.primaryText,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -176,12 +182,16 @@ class ServiceHistoryDetailScreen extends ConsumerWidget {
                                     style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
-                                    AppFormatters.mileage(service.mileage),
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.textPrimary,
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      AppFormatters.mileage(service.mileage),
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.textPrimary,
+                                      ),
                                     ),
                                   ),
                                 ],

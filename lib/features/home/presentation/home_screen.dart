@@ -14,6 +14,7 @@ import '../../../core/widgets/loading_skeleton.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/tertiary_button.dart';
 import '../../auth/presentation/auth_state_provider.dart';
+import '../../help_requests/presentation/location_access_dialogs.dart';
 import '../../motorcycles/data/motorcycle_catalog.dart';
 import '../../motorcycles/domain/motorcycle.dart';
 import '../../motorcycles/presentation/motorcycle_providers.dart';
@@ -27,27 +28,97 @@ import 'mechanic_home_screen.dart';
 
 /// Layar Beranda Utama MotoCare sesuai PRD Bagian 7 (M3 & M5) & Rute `/home`
 /// Mendukung Multi-Role Dynamic Switching (Pelanggan, Mekanik Mitra, Administrator)
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  bool _locationAutoDetectTriggered = false;
+  bool _hasPromptedPermission = false;
+
+  bool get _isWidgetTestEnv =>
+      WidgetsBinding.instance.toString().contains('TestWidgetsFlutterBinding');
+
+  @override
+  void initState() {
+    super.initState();
+    // Auto-deteksi lokasi GPS satu kali saat layar pertama dimuat (minta izin lokasi)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_locationAutoDetectTriggered) {
+        _locationAutoDetectTriggered = true;
+        final locState = ref.read(globalUserLocationProvider);
+        if (locState.status == LocationStatus.initial) {
+          ref.read(globalUserLocationProvider.notifier).detectLocation();
+        }
+      }
+    });
+  }
+
+  void _handleLocationTransition(
+    UserLocationState? previous,
+    UserLocationState next,
+  ) {
+    if (!mounted || _isWidgetTestEnv || _hasPromptedPermission) return;
+    if (previous?.status != LocationStatus.loading) return;
+
+    if (next.status == LocationStatus.permissionDenied ||
+        next.status == LocationStatus.permissionDeniedForever) {
+      _hasPromptedPermission = true;
+      _showLocationPermissionPrompt(
+        context,
+        ref,
+        isPermanentlyDenied:
+            next.status == LocationStatus.permissionDeniedForever,
+      );
+    } else if (next.status == LocationStatus.serviceDisabled) {
+      _hasPromptedPermission = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'GPS perangkat belum aktif. Aktifkan lokasi agar posisi Anda terbaca.',
+          ),
+          action: SnackBarAction(
+            label: 'Aktifkan',
+            textColor: Colors.white,
+            onPressed: () =>
+                ref.read(globalUserLocationProvider.notifier).openLocationSettings(),
+          ),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<UserLocationState>(
+      globalUserLocationProvider,
+      _handleLocationTransition,
+    );
+    return const _HomeScreenContent();
+  }
+}
+
+/// Widget konten beranda (dipisah agar ref & scope rebuild tetap efisien)
+class _HomeScreenContent extends ConsumerWidget {
+  const _HomeScreenContent();
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(currentUserProvider);
+    final role = ref.watch(currentUserProvider.select((u) => u?.role));
 
     // 1. Peran Mekanik Mitra: Dashboard Tugas & Order Servis Darurat (UC-03)
-    if (user != null && user.isMechanic) {
+    if (role == 'mechanic') {
       return const MechanicHomeScreen();
     }
 
     // 2. Peran Administrator: Eksekutif Dashboard & Verifikasi Mekanik (UC-07)
-    if (user != null && user.isAdmin) {
+    if (role == 'admin') {
       return const AdminHomeScreen();
     }
-
-    // 3. Peran Pengguna / Pelanggan Reguler: Garasi Motor & Panggil Montir (Figma 02 Beranda)
-    final activeMotorAsync = ref.watch(activeMotorcycleProvider);
-    final unreadNotifCount = ref.watch(unreadNotificationCountProvider);
-    final locationState = ref.watch(globalUserLocationProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -65,109 +136,19 @@ class HomeScreen extends ConsumerWidget {
               SliverToBoxAdapter(
                 child: Container(
                   color: AppColors.coral,
-                  child: SafeArea(
+                  child: const SafeArea(
                     bottom: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                      padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
                       child: Row(
                         children: <Widget>[
-                          // Lokasi pengguna
+                          // Lokasi pengguna terisolasi rebuild-nya
                           Expanded(
-                            child: InkWell(
-                              key: const Key('btn_change_home_location'),
-                              onTap: () => _showChangeLocationSheet(context, ref),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  children: <Widget>[
-                                    Container(
-                                      padding: const EdgeInsets.all(7),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(alpha: 0.25),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.location_on_rounded,
-                                        size: 18,
-                                        color: AppColors.action,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          const Text(
-                                            'LOKASIMU',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppColors.action,
-                                              letterSpacing: 0.6,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            locationState.formattedAddress ??
-                                                locationState.cityRegency,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppColors.deepTeal,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 18,
-                                      color: AppColors.deepTeal,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                            child: _HomeHeaderLocationChip(),
                           ),
-                          const SizedBox(width: 8),
-
-                          // Tombol notifikasi lonceng putih melingkar
-                          InkWell(
-                            key: const Key('home_notifications_button'),
-                            onTap: () => context.push('/notifications'),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                boxShadow: <BoxShadow>[
-                                  BoxShadow(
-                                    color: Color(0x14000000),
-                                    blurRadius: 6,
-                                    offset: Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: Badge(
-                                  isLabelVisible: unreadNotifCount > 0,
-                                  label: Text('$unreadNotifCount'),
-                                  backgroundColor: AppColors.action,
-                                  child: const Icon(
-                                    Icons.notifications_none_rounded,
-                                    size: 22,
-                                    color: AppColors.deepTeal,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                          SizedBox(width: 8),
+                          // Tombol notifikasi lonceng putih terisolasi rebuild-nya
+                          _HomeNotificationBell(),
                         ],
                       ),
                     ),
@@ -218,33 +199,8 @@ class HomeScreen extends ConsumerWidget {
                     _FigmaFeatureGrid(),
                     const SizedBox(height: 24),
 
-                    // 3. KARTU "MOTOR SAYA" DEEP TEAL (Figma 02)
-                    activeMotorAsync.when(
-                      loading: () => const LoadingSkeleton(height: 140, borderRadius: 18),
-                      error: (err, _) => ErrorState(
-                        title: 'Gagal Memuat Motor',
-                        message: err.toString(),
-                        onRetry: () => ref.read(motorcyclesProvider.notifier).loadMotorcycles(),
-                      ),
-                      data: (Motorcycle? motor) {
-                        return _FigmaActiveMotorCard(
-                          motorcycle: motor,
-                          onManage: () => context.push('/motors'),
-                          onAddMotor: () => context.push('/motors/new'),
-                        );
-                      },
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // 4. BAGIAN TAMBAHAN PENDUKUNG (Pengingat & Riwayat Servis)
-                    if (activeMotorAsync.valueOrNull != null) ...<Widget>[
-                      const DashedRoadDivider(padding: EdgeInsets.symmetric(vertical: 4)),
-                      _NearestReminderSection(motorcycle: activeMotorAsync.valueOrNull!),
-                      const SizedBox(height: 12),
-                      const DashedRoadDivider(padding: EdgeInsets.symmetric(vertical: 4)),
-                      _LastServiceSection(motorcycle: activeMotorAsync.valueOrNull!),
-                    ],
+                    // 3 & 4. KARTU MOTOR AKTIF + PENGINGAT & RIWAYAT (terisolasi rebuild)
+                    const _HomeActiveMotorAndSections(),
 
                     const SizedBox(height: AppTokens.tabContentBottomPadding),
                   ]),
@@ -256,6 +212,209 @@ class HomeScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _HomeHeaderLocationChip extends ConsumerWidget {
+  const _HomeHeaderLocationChip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final locationState = ref.watch(globalUserLocationProvider);
+    return InkWell(
+      key: const Key('btn_change_home_location'),
+      onTap: () => _HomeScreenStateHelpers.showChangeLocationSheet(context, ref),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.25),
+                shape: BoxShape.circle,
+              ),
+              child: locationState.isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.action,
+                      ),
+                    )
+                  : Icon(
+                      locationState.status == LocationStatus.permissionDenied ||
+                              locationState.status ==
+                                  LocationStatus.permissionDeniedForever ||
+                              locationState.status ==
+                                  LocationStatus.serviceDisabled
+                          ? Icons.location_off_rounded
+                          : Icons.location_on_rounded,
+                      size: 18,
+                      color: AppColors.action,
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Text(
+                        'LOKASIMU',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.action,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      if (locationState.status ==
+                          LocationStatus.outOfServiceArea) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'Luar Area',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _HomeScreenStateHelpers.formatHeaderLocationText(
+                      locationState,
+                    ),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.deepTeal,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 18,
+              color: AppColors.deepTeal,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeNotificationBell extends ConsumerWidget {
+  const _HomeNotificationBell();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unreadNotifCount = ref.watch(unreadNotificationCountProvider);
+    return InkWell(
+      key: const Key('home_notifications_button'),
+      onTap: () => context.push('/notifications'),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Badge(
+            isLabelVisible: unreadNotifCount > 0,
+            label: Text('$unreadNotifCount'),
+            backgroundColor: AppColors.action,
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              size: 22,
+              color: AppColors.deepTeal,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeActiveMotorAndSections extends ConsumerWidget {
+  const _HomeActiveMotorAndSections();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeMotorAsync = ref.watch(activeMotorcycleProvider);
+    final activeMotor = activeMotorAsync.valueOrNull;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        activeMotorAsync.when(
+          loading: () => const LoadingSkeleton(height: 140, borderRadius: 18),
+          error: (err, _) => ErrorState(
+            title: 'Gagal Memuat Motor',
+            message: err.toString(),
+            onRetry: () =>
+                ref.read(motorcyclesProvider.notifier).loadMotorcycles(),
+          ),
+          data: (Motorcycle? motor) {
+            return _FigmaActiveMotorCard(
+              motorcycle: motor,
+              onManage: () => context.push('/motors'),
+              onAddMotor: () => context.push('/motors/new'),
+            );
+          },
+        ),
+        const SizedBox(height: 20),
+        if (activeMotor != null) ...<Widget>[
+          const DashedRoadDivider(padding: EdgeInsets.symmetric(vertical: 4)),
+          _NearestReminderSection(motorcycle: activeMotor),
+          const SizedBox(height: 12),
+          const DashedRoadDivider(padding: EdgeInsets.symmetric(vertical: 4)),
+          _LastServiceSection(motorcycle: activeMotor),
+        ],
+      ],
+    );
+  }
+}
+
+class _HomeScreenStateHelpers {
+  static String formatHeaderLocationText(UserLocationState loc) =>
+      _formatHeaderLocationText(loc);
+
+  static void showChangeLocationSheet(BuildContext context, WidgetRef ref) =>
+      _showChangeLocationSheet(context, ref);
 }
 
 /// Banner Hero Panggil Montir "TENANG, ADA MOTOCARE" (Figma 02)
@@ -743,12 +902,16 @@ class _FigmaActiveMotorCard extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              Text(
-                                motor.resolvedColor,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                              Flexible(
+                                child: Text(
+                                  motor.resolvedColor,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ],
@@ -789,6 +952,8 @@ class _FigmaActiveMotorCard extends StatelessWidget {
                 child: MotorcycleImage(
                   brand: motor.brand,
                   model: motor.model,
+                  color: motor.resolvedColor,
+                  category: motor.resolvedCategory,
                   photoUrl: motor.resolvedPhotoPath,
                   fit: BoxFit.contain,
                   borderRadius: BorderRadius.circular(10),
@@ -1113,120 +1278,236 @@ class _LastServiceSection extends ConsumerWidget {
   }
 }
 
+/// Memformat teks status lokasi pada header Beranda secara jujur (tanpa hardcode Banda Sakti)
+String _formatHeaderLocationText(UserLocationState locationState) {
+  switch (locationState.status) {
+    case LocationStatus.initial:
+      return 'Ketuk untuk deteksi lokasi';
+    case LocationStatus.loading:
+      return 'Mendeteksi lokasi GPS...';
+    case LocationStatus.permissionDenied:
+    case LocationStatus.permissionDeniedForever:
+      return 'Izin lokasi diperlukan • Ketuk atur';
+    case LocationStatus.serviceDisabled:
+      return 'GPS nonaktif • Ketuk aktifkan';
+    case LocationStatus.timeout:
+    case LocationStatus.error:
+      return 'Ketuk untuk deteksi lokasi GPS';
+    case LocationStatus.outOfServiceArea:
+    case LocationStatus.success:
+      if (locationState.formattedAddress != null &&
+          locationState.formattedAddress!.isNotEmpty) {
+        return locationState.formattedAddress!;
+      }
+      if (locationState.cityRegency.isNotEmpty) {
+        return locationState.cityRegency;
+      }
+      if (locationState.hasLocation) {
+        return '${locationState.latitude!.toStringAsFixed(4)}, ${locationState.longitude!.toStringAsFixed(4)}';
+      }
+      return 'Ketuk untuk deteksi lokasi';
+  }
+}
+
+/// Menampilkan dialog izin akses lokasi dari Beranda
+void _showLocationPermissionPrompt(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool isPermanentlyDenied,
+}) {
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => LocationPermissionDialog(
+      isPermanentlyDenied: isPermanentlyDenied,
+      onRetry: () async {
+        Navigator.pop(ctx);
+        if (isPermanentlyDenied) {
+          await ref.read(globalUserLocationProvider.notifier).openAppSettings();
+        } else {
+          await ref.read(globalUserLocationProvider.notifier).detectLocation();
+        }
+      },
+      onManualInput: () {
+        Navigator.pop(ctx);
+        _showChangeLocationSheet(context, ref);
+      },
+    ),
+  );
+}
+
 /// Menampilkan bottom sheet pemilihan & pengubahan lokasi layanan (Figma 02.01 & 03.02)
 void _showChangeLocationSheet(BuildContext context, WidgetRef ref) {
   showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     backgroundColor: AppColors.surface,
     builder: (ctx) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
+      final currentLoc = ref.read(globalUserLocationProvider);
+      return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Ubah Lokasi Layanan',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+              const SizedBox(height: 16),
+              const Text(
+                'Atur Lokasi Anda',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'MotoCare saat ini melayani Kota Lhokseumawe & Kab. Aceh Utara.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              key: const Key('btn_home_open_picker'),
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: AppColors.cream,
-                child: Icon(Icons.map_rounded, color: AppColors.primary),
+              const SizedBox(height: 6),
+              Text(
+                currentLoc.hasLocation
+                    ? 'Posisi GPS terakhir: ${currentLoc.formattedAddress ?? currentLoc.cityRegency}. Layanan bengkel/montir mencakup Kota Lhokseumawe & Kab. Aceh Utara.'
+                    : 'Aktifkan izin lokasi agar posisi Anda terbaca akurat. Layanan montir saat ini mencakup Kota Lhokseumawe & Kab. Aceh Utara.',
+                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
               ),
-              title: const Text('Cari Alamat & Peta Interaktif', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Cari tempat atau geser pin di peta', style: TextStyle(fontSize: 12)),
-              onTap: () {
-                Navigator.pop(ctx);
-                context.push('/help/picker');
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: AppColors.cream,
-                child: Icon(Icons.my_location_rounded, color: AppColors.primary),
-              ),
-              title: const Text('Gunakan Lokasi GPS Saya', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Deteksi koordinat GPS perangkat otomatis', style: TextStyle(fontSize: 12)),
-              onTap: () async {
-                Navigator.pop(ctx);
-                await ref.read(globalUserLocationProvider.notifier).detectLocation();
-                final state = ref.read(globalUserLocationProvider);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(state.formattedAddress ?? 'Lokasi berhasil diperbarui.'),
-                      backgroundColor: state.isWithinServiceArea ? AppColors.success : AppColors.error,
-                    ),
-                  );
-                }
-              },
-            ),
-            const Divider(),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFF1F5F9),
-                child: Icon(Icons.location_city_rounded, color: AppColors.textPrimary),
-              ),
-              title: const Text('Kota Lhokseumawe', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Banda Sakti, Muara Satu, Muara Dua, Blang Mangat', style: TextStyle(fontSize: 12)),
-              onTap: () {
-                Navigator.pop(ctx);
-                ref.read(globalUserLocationProvider.notifier).setManualLocation(
-                      address: 'Banda Sakti, Kota Lhokseumawe',
-                      cityRegency: 'Kota Lhokseumawe',
-                      latitude: 5.1801,
-                      longitude: 97.1396,
+              const SizedBox(height: 14),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.softPeach,
+                  child: Icon(Icons.my_location_rounded, color: AppColors.primary),
+                ),
+                title: const Text('Deteksi Lokasi GPS Saat Ini', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                subtitle: const Text('Minta izin & baca lokasi nyata perangkat Anda', style: TextStyle(fontSize: 12)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await ref.read(globalUserLocationProvider.notifier).detectLocation();
+                  final state = ref.read(globalUserLocationProvider);
+                  if (!context.mounted) return;
+
+                  if (state.status == LocationStatus.permissionDenied ||
+                      state.status == LocationStatus.permissionDeniedForever) {
+                    _showLocationPermissionPrompt(
+                      context,
+                      ref,
+                      isPermanentlyDenied:
+                          state.status == LocationStatus.permissionDeniedForever,
                     );
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFF1F5F9),
-                child: Icon(Icons.nature_people_rounded, color: AppColors.textPrimary),
-              ),
-              title: const Text('Kabupaten Aceh Utara', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Lhoksukon, Dewantara, Syamtalira Bayu, Samudera', style: TextStyle(fontSize: 12)),
-              onTap: () {
-                Navigator.pop(ctx);
-                ref.read(globalUserLocationProvider.notifier).setManualLocation(
-                      address: 'Lhoksukon, Kabupaten Aceh Utara',
-                      cityRegency: 'Kabupaten Aceh Utara',
-                      latitude: 5.0450,
-                      longitude: 97.3180,
+                  } else if (state.status == LocationStatus.serviceDisabled) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('GPS belum aktif. Aktifkan layanan lokasi perangkat.'),
+                        action: SnackBarAction(
+                          label: 'Setelan',
+                          textColor: Colors.white,
+                          onPressed: () => ref
+                              .read(globalUserLocationProvider.notifier)
+                              .openLocationSettings(),
+                        ),
+                        backgroundColor: AppColors.warning,
+                      ),
                     );
-              },
-            ),
-          ],
+                  } else if (state.status == LocationStatus.success) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Lokasi terkini: ${state.formattedAddress ?? state.cityRegency}'),
+                        backgroundColor: AppColors.success,
+                      ),
+                    );
+                  } else if (state.status == LocationStatus.outOfServiceArea) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Terdeteksi di ${state.formattedAddress ?? state.cityRegency} (di luar wilayah layanan Lhokseumawe & Aceh Utara).',
+                        ),
+                        backgroundColor: AppColors.warning,
+                      ),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(state.errorMessage ?? 'Gagal mendeteksi lokasi GPS.'),
+                        backgroundColor: AppColors.error,
+                      ),
+                    );
+                  }
+                },
+              ),
+              ListTile(
+                key: const Key('btn_home_open_picker'),
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.cream,
+                  child: Icon(Icons.map_rounded, color: AppColors.primary),
+                ),
+                title: const Text('Cari Alamat & Peta Interaktif', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                subtitle: const Text('Cari tempat atau ketuk titik di peta', style: TextStyle(fontSize: 12)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  context.push('/help/picker');
+                },
+              ),
+              const Divider(),
+              const Padding(
+                padding: EdgeInsets.only(top: 4, bottom: 4),
+                child: Text(
+                  'PILIH WILAYAH LAYANAN MANUAL',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textSecondary,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFF1F5F9),
+                  child: Icon(Icons.location_city_rounded, color: AppColors.textPrimary),
+                ),
+                title: const Text('Kota Lhokseumawe', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                subtitle: const Text('Banda Sakti, Muara Satu, Muara Dua, Blang Mangat', style: TextStyle(fontSize: 12)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ref.read(globalUserLocationProvider.notifier).setManualLocation(
+                        address: 'Banda Sakti, Kota Lhokseumawe',
+                        cityRegency: 'Kota Lhokseumawe',
+                        latitude: 5.1801,
+                        longitude: 97.1396,
+                      );
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFF1F5F9),
+                  child: Icon(Icons.nature_people_rounded, color: AppColors.textPrimary),
+                ),
+                title: const Text('Kabupaten Aceh Utara', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                subtitle: const Text('Lhoksukon, Dewantara, Syamtalira Bayu, Samudera', style: TextStyle(fontSize: 12)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ref.read(globalUserLocationProvider.notifier).setManualLocation(
+                        address: 'Lhoksukon, Kabupaten Aceh Utara',
+                        cityRegency: 'Kabupaten Aceh Utara',
+                        latitude: 5.0450,
+                        longitude: 97.3180,
+                      );
+                },
+              ),
+            ],
+          ),
         ),
       );
     },

@@ -10,6 +10,7 @@ class MiniMapPickerPreview extends StatelessWidget {
     required this.longitude,
     required this.address,
     required this.isWithinServiceArea,
+    this.hasSelectedPin = true,
     this.height = 180,
     this.onLocationChanged,
   });
@@ -18,6 +19,7 @@ class MiniMapPickerPreview extends StatelessWidget {
   final double longitude;
   final String address;
   final bool isWithinServiceArea;
+  final bool hasSelectedPin;
   final double height;
   final void Function(double newLat, double newLng)? onLocationChanged;
 
@@ -100,7 +102,9 @@ class MiniMapPickerPreview extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                '${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)}',
+                hasSelectedPin
+                    ? '${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)}'
+                    : 'Ketuk peta / deteksi GPS',
                 style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,

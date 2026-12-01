@@ -95,7 +95,6 @@ class SupabaseServiceHistoryRepository implements ServiceHistoryRepository {
               'work_description': description?.trim(),
               'labor_cost': cost,
               'parts_cost': 0,
-              'total_cost': cost,
               'workshop_id': workshopId,
               'custom_workshop_name': workshopName?.trim(),
               'is_simulation': false,
@@ -166,42 +165,64 @@ class SupabaseServiceHistoryRepository implements ServiceHistoryRepository {
   @override
   Future<Result<ServiceHistory>> updateServiceHistory(ServiceHistory serviceHistory) async {
     try {
-      final payload = <String, dynamic>{
-        'service_date': serviceHistory.serviceDate.toIso8601String().split('T').first,
-        'mileage': serviceHistory.mileage,
-        'service_type': serviceHistory.serviceType.trim(),
-        'description': serviceHistory.description?.trim(),
-        'cost': serviceHistory.cost,
-        'workshop_id': serviceHistory.workshopId,
-        'workshop_name': serviceHistory.workshopName?.trim(),
-      };
+      Map<String, dynamic> response;
+      try {
+        final livePayload = <String, dynamic>{
+          'service_date': serviceHistory.serviceDate.toIso8601String().split('T').first,
+          'km_at_service': serviceHistory.mileage,
+          'service_type': serviceHistory.serviceType.trim(),
+          'work_description': serviceHistory.description?.trim(),
+          'labor_cost': serviceHistory.cost,
+          'parts_cost': 0,
+          'workshop_id': serviceHistory.workshopId,
+          'custom_workshop_name': serviceHistory.workshopName?.trim(),
+        };
 
-      final response = await _client
-          .from('service_histories')
-          .update(payload)
-          .eq('id', serviceHistory.id)
-          .select()
-          .single();
+        response = await _client
+            .from('service_histories')
+            .update(livePayload)
+            .eq('id', serviceHistory.id)
+            .select()
+            .single();
+      } catch (_) {
+        final legacyPayload = <String, dynamic>{
+          'service_date': serviceHistory.serviceDate.toIso8601String().split('T').first,
+          'mileage': serviceHistory.mileage,
+          'service_type': serviceHistory.serviceType.trim(),
+          'description': serviceHistory.description?.trim(),
+          'cost': serviceHistory.cost,
+          'workshop_id': serviceHistory.workshopId,
+          'workshop_name': serviceHistory.workshopName?.trim(),
+        };
+
+        response = await _client
+            .from('service_histories')
+            .update(legacyPayload)
+            .eq('id', serviceHistory.id)
+            .select()
+            .single();
+      }
 
       final updated = ServiceHistory.fromJson(response);
 
-      // Periksa apakah kilometer lebih besar dari motor saat ini
+      // Periksa apakah kilometer lebih besar dari motor saat ini pada tabel vehicles/motorcycles
       try {
-        final motorData = await _client
-            .from('motorcycles')
-            .select('current_mileage')
+        final vehicleData = await _client
+            .from('vehicles')
+            .select('current_km')
             .eq('id', serviceHistory.motorcycleId)
-            .single();
+            .maybeSingle();
 
-        final currentKm = motorData['current_mileage'] as int? ?? 0;
-        if (serviceHistory.mileage > currentKm) {
-          await _client.from('motorcycles').update(<String, dynamic>{
-            'current_mileage': serviceHistory.mileage,
-            'mileage_updated_at': DateTime.now().toIso8601String(),
-          }).eq('id', serviceHistory.motorcycleId);
+        if (vehicleData != null) {
+          final currentKm = vehicleData['current_km'] as int? ?? 0;
+          if (serviceHistory.mileage > currentKm) {
+            await _client.from('vehicles').update(<String, dynamic>{
+              'current_km': serviceHistory.mileage,
+            }).eq('id', serviceHistory.motorcycleId);
+          }
         }
       } catch (_) {
-        // Abaikan
+        // Fallback senyap jika tabel legacy dipakai
       }
 
       return Result.success(updated);
@@ -226,20 +247,34 @@ class SupabaseServiceHistoryRepository implements ServiceHistoryRepository {
     String? serviceType,
   }) async {
     try {
-      dynamic query = _client
-          .from('service_histories')
-          .select('cost')
-          .eq('motorcycle_id', motorcycleId);
+      List<dynamic> response;
+      try {
+        dynamic query = _client
+            .from('service_histories')
+            .select('total_cost, labor_cost, parts_cost')
+            .eq('vehicle_id', motorcycleId);
 
-      if (serviceType != null && serviceType.trim().isNotEmpty && serviceType != 'Semua') {
-        query = query.eq('service_type', serviceType.trim());
+        if (serviceType != null && serviceType.trim().isNotEmpty && serviceType != 'Semua') {
+          query = query.eq('service_type', serviceType.trim());
+        }
+        response = await query as List<dynamic>;
+      } catch (_) {
+        dynamic query = _client
+            .from('service_histories')
+            .select('cost')
+            .eq('motorcycle_id', motorcycleId);
+
+        if (serviceType != null && serviceType.trim().isNotEmpty && serviceType != 'Semua') {
+          query = query.eq('service_type', serviceType.trim());
+        }
+        response = await query as List<dynamic>;
       }
 
-      final List<Map<String, dynamic>> response = await query;
-      final int total = response.fold<int>(0, (sum, item) {
-        final rawCost = item['cost'];
+      final int total = response.fold<int>(0, (sum, raw) {
+        final item = raw as Map<String, dynamic>;
+        final rawCost = item['total_cost'] ?? item['cost'] ?? item['labor_cost'];
         if (rawCost is num) return sum + rawCost.toInt();
-        if (rawCost is String) return sum + (int.tryParse(rawCost) ?? 0);
+        if (rawCost is String) return sum + (num.tryParse(rawCost)?.toInt() ?? 0);
         return sum;
       });
 
@@ -251,11 +286,20 @@ class SupabaseServiceHistoryRepository implements ServiceHistoryRepository {
 
   @override
   Stream<List<ServiceHistory>> watchServiceHistories({required String motorcycleId}) {
-    return _client
-        .from('service_histories')
-        .stream(primaryKey: <String>['id'])
-        .eq('motorcycle_id', motorcycleId)
-        .order('service_date', ascending: false)
-        .map((list) => list.map(ServiceHistory.fromJson).toList());
+    try {
+      return _client
+          .from('service_histories')
+          .stream(primaryKey: <String>['id'])
+          .eq('vehicle_id', motorcycleId)
+          .order('service_date', ascending: false)
+          .map((list) => list.map(ServiceHistory.fromJson).toList());
+    } catch (_) {
+      return _client
+          .from('service_histories')
+          .stream(primaryKey: <String>['id'])
+          .eq('motorcycle_id', motorcycleId)
+          .order('service_date', ascending: false)
+          .map((list) => list.map(ServiceHistory.fromJson).toList());
+    }
   }
 }

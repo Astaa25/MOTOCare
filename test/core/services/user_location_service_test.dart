@@ -50,6 +50,35 @@ void main() {
       expect(updated.formattedAddress, 'Alamat Baru');
       expect(updated.latitude, 5.18);
     });
+
+    test('UserLocationNotifier berawal dari initial tanpa koordinat Banda Sakti terhardcode', () {
+      final notifier = UserLocationNotifier(UserLocationService());
+
+      expect(notifier.state.status, LocationStatus.initial);
+      expect(notifier.state.hasLocation, isFalse);
+      expect(notifier.state.formattedAddress, isNull);
+      expect(notifier.state.cityRegency, isEmpty);
+    });
+
+    test('setManualLocation di luar wilayah menandai outOfServiceArea', () {
+      final notifier = UserLocationNotifier(UserLocationService());
+      notifier.setManualLocation(
+        address: 'Jl. Gatot Subroto, Medan',
+        cityRegency: 'Kota Medan',
+        latitude: 3.5952,
+        longitude: 98.6722,
+      );
+
+      expect(notifier.state.status, LocationStatus.outOfServiceArea);
+      expect(notifier.state.isWithinServiceArea, isFalse);
+      expect(notifier.state.formattedAddress, 'Jl. Gatot Subroto, Medan');
+    });
+
+    test('isInCoverageBounds memvalidasi koordinat di dalam & luar cakupan', () {
+      expect(UserLocationService.isInCoverageBounds(5.1801, 97.1396), isTrue);
+      expect(UserLocationService.isInCoverageBounds(-6.2088, 106.8456), isFalse);
+      expect(UserLocationService.isInCoverageBounds(3.5952, 98.6722), isFalse);
+    });
   });
 }
 

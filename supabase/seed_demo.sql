@@ -49,6 +49,7 @@ begin
   -- A. Akun Pemilik Motor (Owner) & Administrator
   insert into auth.users (
     instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    confirmation_token, recovery_token, email_change_token_new, email_change,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at
   )
   values
@@ -59,17 +60,19 @@ begin
       'pengguna.demo@motocare.id',
       crypt('Password123', gen_salt('bf')),
       now(),
+      '', '', '', '',
       '{"provider":"email","providers":["email"]}',
       '{"full_name":"Abrar Astafaraiz","phone_number":"081234567890","role":"owner"}',
       now(), now()
     ),
     (
-      '00000000-0000-0000-0000-000000000002',
+      '00000000-0000-0000-0000-000000000000',
       '00000000-0000-0000-0000-000000000002',
       'authenticated', 'authenticated',
       'admin@motocare.id',
       crypt('Password123', gen_salt('bf')),
       now(),
+      '', '', '', '',
       '{"provider":"email","providers":["email"]}',
       '{"full_name":"Administrator MotoCare","phone_number":"081299999999","role":"admin"}',
       now(), now()
@@ -81,30 +84,53 @@ begin
       'rizky.owner@motocare.id',
       crypt('Password123', gen_salt('bf')),
       now(),
+      '', '', '', '',
       '{"provider":"email","providers":["email"]}',
       '{"full_name":"Rizky Pratama","phone_number":"081265001122","role":"owner"}',
       now(), now()
     ),
     (
-      '00000000-0000-0000-0000-000000000000',
+      '00000000-0000-0000-0000-000000000004',
       '00000000-0000-0000-0000-000000000004',
       'authenticated', 'authenticated',
       'putri.owner@motocare.id',
       crypt('Password123', gen_salt('bf')),
       now(),
+      '', '', '', '',
       '{"provider":"email","providers":["email"]}',
       '{"full_name":"Putri Amanda","phone_number":"085277889900","role":"owner"}',
       now(), now()
     )
   on conflict (id) do update set
+    instance_id = '00000000-0000-0000-0000-000000000000',
     encrypted_password = excluded.encrypted_password,
     email_confirmed_at = excluded.email_confirmed_at,
+    confirmation_token = '',
+    recovery_token = '',
+    email_change_token_new = '',
+    email_change = '',
     raw_user_meta_data = excluded.raw_user_meta_data;
 
-  -- Koreksi instance_id admin jika perlu & pastikan profiles lengkap
+  -- Koreksi instance_id admin & pastikan auth.identities tersedia untuk akun owner/admin
   update auth.users
   set instance_id = '00000000-0000-0000-0000-000000000000'
   where id = '00000000-0000-0000-0000-000000000002';
+
+  insert into auth.identities (
+    id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+  )
+  select
+    u.id, u.id, u.id::text,
+    jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true, 'phone_verified', false),
+    'email', now(), now(), now()
+  from auth.users u
+  where u.id in (
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000002',
+    '00000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000004'
+  )
+  on conflict do nothing;
 
   insert into public.profiles (id, full_name, email, phone_number, role, is_simulation)
   values
@@ -131,6 +157,7 @@ begin
 
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change_token_new, email_change,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
     )
     values (
@@ -140,14 +167,29 @@ begin
       uemail,
       crypt('Password123', gen_salt('bf')),
       now(),
+      '', '', '', '',
       '{"provider":"email","providers":["email"]}',
       jsonb_build_object('full_name', uname, 'phone_number', uphone, 'role', 'mechanic'),
       now(), now()
     ) on conflict (id) do update set
+      instance_id = '00000000-0000-0000-0000-000000000000',
       email = excluded.email,
       encrypted_password = excluded.encrypted_password,
       email_confirmed_at = excluded.email_confirmed_at,
+      confirmation_token = '',
+      recovery_token = '',
+      email_change_token_new = '',
+      email_change = '',
       raw_user_meta_data = excluded.raw_user_meta_data;
+
+    insert into auth.identities (
+      id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+    )
+    values (
+      uid, uid, uid::text,
+      jsonb_build_object('sub', uid::text, 'email', uemail, 'email_verified', true, 'phone_verified', false),
+      'email', now(), now(), now()
+    ) on conflict do nothing;
 
     insert into public.profiles (id, full_name, email, phone_number, role, is_simulation)
     values (uid, uname, uemail, uphone, 'mechanic'::user_role, false)

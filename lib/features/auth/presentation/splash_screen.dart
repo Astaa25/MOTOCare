@@ -20,11 +20,15 @@ class SplashScreen extends ConsumerStatefulWidget {
   /// Opsi override durasi maksimum untuk testing
   final Duration? maxDuration;
 
+  /// Tujuan rute setelah inisialisasi selesai (mis. saat browser refresh F5)
+  final String? redirectAfterInit;
+
   const SplashScreen({
     super.key,
     this.customInitializer,
     this.minDuration,
     this.maxDuration,
+    this.redirectAfterInit,
   });
 
   @override
@@ -168,7 +172,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (_isMinDurationElapsed && _isInitCompleted && !_hasError) {
       final authState = ref.read(authStateProvider);
       if (authState.isAuthenticated) {
-        context.go('/home');
+        final rawRedirect = widget.redirectAfterInit;
+        if (rawRedirect != null &&
+            rawRedirect != '/' &&
+            rawRedirect.startsWith('/') &&
+            !rawRedirect.startsWith('/splash') &&
+            !rawRedirect.startsWith('/login') &&
+            !rawRedirect.startsWith('/register')) {
+          context.go(rawRedirect);
+        } else {
+          context.go('/home');
+        }
       } else {
         context.go('/login');
       }

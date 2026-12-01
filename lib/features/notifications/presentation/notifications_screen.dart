@@ -5,6 +5,7 @@ import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/error_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
@@ -22,6 +23,7 @@ class NotificationsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/home'),
         title: const Text(
           'Notifikasi',
           style: TextStyle(

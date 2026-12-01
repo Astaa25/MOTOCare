@@ -5,6 +5,7 @@ import '../../../core/config/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/error_state.dart';
@@ -81,6 +82,7 @@ class _ServiceHistoryScreenState extends ConsumerState<ServiceHistoryScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: AppBarBackButton(fallbackRoute: '/motors/${widget.motorcycleId}'),
         title: const Text('Riwayat Servis & Biaya'),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -145,18 +147,22 @@ class _ServiceHistoryScreenState extends ConsumerState<ServiceHistoryScreen> {
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
+                                color: Color(0xFFD5E5E3),
                               ),
                             ),
                             const SizedBox(height: 2),
-                            Text(
-                              AppFormatters.rupiah(totalCost),
-                              key: const Key('total_service_cost_text'),
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.primaryText,
-                                fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                AppFormatters.rupiah(totalCost),
+                                key: const Key('total_service_cost_text'),
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                                ),
                               ),
                             ),
                           ],

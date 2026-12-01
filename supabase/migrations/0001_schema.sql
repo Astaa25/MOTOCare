@@ -61,6 +61,7 @@ create table if not exists public.vehicles (
   transmission text,
   fuel_type text,
   photo_url text,
+  is_active boolean not null default false,
   is_simulation boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -214,17 +215,43 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_role user_role;
+  v_name text;
+  v_phone text;
 begin
-  insert into public.profiles (id, full_name, email, role)
-  values (
-    new.id,
-    coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
-    new.email,
-    coalesce((new.raw_user_meta_data->>'role')::user_role, 'owner'::user_role)
-  )
+  v_role := case lower(coalesce(new.raw_user_meta_data->>'role', 'owner'))
+    when 'mechanic' then 'mechanic'::user_role
+    when 'admin' then 'admin'::user_role
+    else 'owner'::user_role
+  end;
+  v_name := coalesce(nullif(trim(new.raw_user_meta_data->>'full_name'), ''), split_part(new.email, '@', 1));
+  v_phone := nullif(trim(coalesce(new.raw_user_meta_data->>'phone_number', '')), '');
+
+  insert into public.profiles (id, full_name, email, phone_number, role)
+  values (new.id, v_name, new.email, v_phone, v_role)
   on conflict (id) do update set
     full_name = excluded.full_name,
-    email = excluded.email;
+    email = excluded.email,
+    phone_number = coalesce(excluded.phone_number, public.profiles.phone_number);
+
+  if v_role = 'mechanic'::user_role then
+    insert into public.mechanics (
+      user_id, full_name, phone_number, specialties, service_area, is_available, is_verified, is_simulation
+    )
+    values (
+      new.id,
+      v_name,
+      coalesce(v_phone, '-'),
+      array['Servis Darurat', 'Tambal Ban', 'Aki & Kelistrikan']::text[],
+      'Kota Lhokseumawe',
+      false,
+      false,
+      false
+    )
+    on conflict (user_id) do nothing;
+  end if;
+
   return new;
 end;
 $$;

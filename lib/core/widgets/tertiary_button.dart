@@ -83,12 +83,16 @@ class _TertiaryButtonState extends State<TertiaryButton> {
                     Icon(widget.icon, size: 16, color: widget.textColor),
                     const SizedBox(width: 6),
                   ],
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: widget.fontSize,
-                      fontWeight: widget.fontWeight,
-                      color: isEnabled ? widget.textColor : AppColors.textSecondary,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: widget.fontSize,
+                        fontWeight: widget.fontWeight,
+                        color: isEnabled ? widget.textColor : AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ],

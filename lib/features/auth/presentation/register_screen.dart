@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/app_text_field.dart';
@@ -24,6 +25,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
   late final TextEditingController _passwordController;
+  String _selectedRole = 'owner';
 
   @override
   void initState() {
@@ -51,6 +53,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           password: _passwordController.text,
           fullName: _nameController.text,
           phone: _phoneController.text,
+          role: _selectedRole,
         );
 
     if (success && mounted) {
@@ -65,15 +68,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/login'),
         title: const Text('Daftar Akun'),
       ),
       body: AppBackground(
         child: SafeArea(
-        child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-            child: Form(
-              key: _formKey,
+            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Form(
+                  key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -99,7 +105,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 18),
 
                   if (authState.errorMessage != null) ...<Widget>[
                     Container(
@@ -127,6 +133,33 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     index: 1,
                     child: Column(
                       children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: ChoiceChip(
+                                key: const Key('register_role_owner_chip'),
+                                label: const Center(child: Text('Pemilik Motor')),
+                                selected: _selectedRole == 'owner',
+                                onSelected: (_) =>
+                                    setState(() => _selectedRole = 'owner'),
+                                selectedColor: AppColors.primary.withValues(alpha: 0.16),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ChoiceChip(
+                                key: const Key('register_role_mechanic_chip'),
+                                label: const Center(child: Text('Mekanik Mitra')),
+                                selected: _selectedRole == 'mechanic',
+                                onSelected: (_) =>
+                                    setState(() => _selectedRole = 'mechanic'),
+                                selectedColor: AppColors.primary.withValues(alpha: 0.16),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
                         AppTextField(
                           key: const Key('register_name_field'),
                           controller: _nameController,
@@ -135,7 +168,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           prefixIcon: Icons.person_outline_rounded,
                           validator: AppValidators.validateFullName,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
 
                         AppTextField(
                           key: const Key('register_phone_field'),
@@ -146,7 +179,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           prefixIcon: Icons.phone_outlined,
                           validator: AppValidators.validatePhone,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
 
                         AppTextField(
                           key: const Key('register_email_field'),
@@ -157,7 +190,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           prefixIcon: Icons.email_outlined,
                           validator: AppValidators.validateEmail,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
 
                         AppTextField(
                           key: const Key('register_password_field'),
@@ -172,7 +205,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
 
                   // Tombol Daftar
                   AnimatedEntrance(
@@ -196,7 +229,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
                       ),
                       BouncingWidget(
-                        onTap: () => context.pop(),
+                        onTap: () =>
+                            safeNavigateBack(context, fallbackRoute: '/login'),
                         hoverScale: 1.03,
                         child: const Text(
                           'Masuk',
@@ -211,6 +245,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ),

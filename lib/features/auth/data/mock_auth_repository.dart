@@ -141,6 +141,7 @@ class MockAuthRepository implements AuthRepository {
     required String password,
     required String fullName,
     required String phone,
+    String role = 'owner',
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 350));
 
@@ -149,7 +150,7 @@ class MockAuthRepository implements AuthRepository {
       email: email.trim().toLowerCase(),
       fullName: fullName.trim(),
       phone: phone.trim(),
-      role: 'user',
+      role: role == 'mechanic' ? 'mechanic' : 'user',
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );

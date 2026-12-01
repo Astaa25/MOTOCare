@@ -5,11 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/error_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../../help_requests/presentation/help_requests_providers.dart';
 import '../domain/workshop.dart';
 import '../domain/workshop_rules.dart';
 import 'workshops_providers.dart';
@@ -104,6 +106,7 @@ class _WorkshopDetailScreenState extends ConsumerState<WorkshopDetailScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/workshops'),
         title: const Text('Detail Bengkel'),
       ),
       body: AppBackground(
@@ -241,7 +244,7 @@ class _WorkshopDetailScreenState extends ConsumerState<WorkshopDetailScreen> {
                                 border: Border.all(color: AppColors.peach),
                               ),
                               child: Text(
-                                'Jarak perkiraan: $distanceStr',
+                                'Jarak lurus (garis peta): $distanceStr',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -408,6 +411,87 @@ class _WorkshopDetailScreenState extends ConsumerState<WorkshopDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+
+                // Ulasan Komunitas MotoCare (dari view aman `reviews_public_summary`)
+                Consumer(
+                  builder: (context, ref, _) {
+                    final reviewsAsync = ref.watch(
+                      workshopPublicReviewsProvider(workshop.id),
+                    );
+                    return reviewsAsync.when(
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, _) => const SizedBox.shrink(),
+                      data: (reviews) {
+                        if (reviews.isEmpty) return const SizedBox.shrink();
+                        return Column(
+                          children: <Widget>[
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceBright,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    'Ulasan Pengguna MotoCare (${reviews.length})',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  ...reviews.take(3).map((r) {
+                                    final stars = (r['rating'] as num?)?.toInt() ?? 5;
+                                    final comment =
+                                        (r['comment'] as String? ?? '').trim();
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          const Icon(Icons.star_rounded,
+                                              size: 14, color: Colors.amber),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '$stars',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              comment.isNotEmpty
+                                                  ? comment
+                                                  : 'Penilaian terverifikasi (komentar menunggu moderasi).',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
 
                 // Kartu Sumber Data & Atribusi Google Maps (Kepatuhan TOS Google Maps)
                 Container(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/motorcycle_visual.dart';
 
 /// Spesifikasi referensi katalog sepeda motor Indonesia.
 class MotorcycleCatalogSpec {
@@ -702,11 +703,13 @@ abstract class MotorcycleCatalog {
   }
 }
 
-/// Widget penampil foto sepeda motor yang otomatis menangani URL jaringan,
-/// asset lokal studio, dan fallback aman saat offline/error.
+/// Widget penampil visual sepeda motor dinamis berdasarkan model, kategori, dan warna.
+/// Apabila terdapat URL foto kustom eksternal (`http/https`), gambar dimuat dengan fallback visual dinamis.
 class MotorcycleImage extends StatelessWidget {
   final String brand;
   final String model;
+  final String? color;
+  final String? category;
   final String? photoUrl;
   final double? width;
   final double? height;
@@ -717,6 +720,8 @@ class MotorcycleImage extends StatelessWidget {
     super.key,
     required this.brand,
     required this.model,
+    this.color,
+    this.category,
     this.photoUrl,
     this.width,
     this.height,
@@ -726,8 +731,18 @@ class MotorcycleImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallbackAsset = MotorcycleCatalog.resolveAssetPath(brand, model);
     final rawUrl = photoUrl?.trim();
+
+    Widget buildDynamicVisual() {
+      return MotorcycleVisual(
+        brand: brand,
+        model: model,
+        category: category,
+        color: color,
+        width: width,
+        height: height,
+      );
+    }
 
     Widget imageWidget;
     if (rawUrl != null &&
@@ -737,25 +752,10 @@ class MotorcycleImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        errorBuilder: (_, _, _) => Image.asset(
-          fallbackAsset,
-          width: width,
-          height: height,
-          fit: fit,
-          errorBuilder: (_, _, _) => _buildIconFallback(),
-        ),
+        errorBuilder: (_, _, _) => buildDynamicVisual(),
       );
     } else {
-      final assetPath = (rawUrl != null && rawUrl.startsWith('assets/'))
-          ? rawUrl
-          : fallbackAsset;
-      imageWidget = Image.asset(
-        assetPath,
-        width: width,
-        height: height,
-        fit: fit,
-        errorBuilder: (_, _, _) => _buildIconFallback(),
-      );
+      imageWidget = buildDynamicVisual();
     }
 
     if (borderRadius != null) {
@@ -765,20 +765,6 @@ class MotorcycleImage extends StatelessWidget {
       );
     }
     return imageWidget;
-  }
-
-  Widget _buildIconFallback() {
-    return Container(
-      width: width,
-      height: height,
-      color: AppColors.cream,
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.two_wheeler_rounded,
-        color: AppColors.terracotta,
-        size: 32,
-      ),
-    );
   }
 }
 

@@ -103,6 +103,13 @@ class MapsPlacesService {
 
   final MapsCostController costController;
   final SupabaseClient? _supabase;
+  static bool _proxyUnavailable = false;
+
+  bool get _canInvokeProxy =>
+      AppEnv.isSupabaseConfigured &&
+      AppEnv.mapsProxyEnabled &&
+      !_proxyUnavailable &&
+      _supabase != null;
 
   /// Daftar tempat representatif Kota Lhokseumawe & Kab. Aceh Utara (fallback offline/demo)
   static const List<PlaceDetailResult> _demoPlaces = <PlaceDetailResult>[
@@ -187,10 +194,10 @@ class MapsPlacesService {
 
     final String sessionToken = costController.sessionTokenManager.getOrCreateToken();
 
-    // 2. Jika backend Supabase siap dan tidak dalam mode mock murni, panggil Edge Function proxy
-    if (AppEnv.isSupabaseConfigured && _supabase != null) {
+    // 2. Jika backend Supabase & Edge Function proxy aktif, panggil proxy
+    if (_canInvokeProxy) {
       try {
-        final res = await _supabase.functions.invoke(
+        final res = await _supabase!.functions.invoke(
           'maps-proxy',
           body: <String, dynamic>{
             'action': 'autocomplete',
@@ -210,6 +217,8 @@ class MapsPlacesService {
           costController.cache.set(cacheKey, suggestions);
           return suggestions;
         }
+      } on FunctionException {
+        _proxyUnavailable = true;
       } catch (_) {
         // Fallback otomatis ke data representatif lokal saat offline / proxy gagal
       }
@@ -248,10 +257,10 @@ class MapsPlacesService {
 
     final String sessionToken = costController.sessionTokenManager.getOrCreateToken();
 
-    // 2. Panggil proxy jika Supabase aktif
-    if (AppEnv.isSupabaseConfigured && _supabase != null) {
+    // 2. Panggil proxy jika diaktifkan & tersedia
+    if (_canInvokeProxy) {
       try {
-        final res = await _supabase.functions.invoke(
+        final res = await _supabase!.functions.invoke(
           'maps-proxy',
           body: <String, dynamic>{
             'action': 'place-details',
@@ -270,6 +279,8 @@ class MapsPlacesService {
             return result;
           }
         }
+      } on FunctionException {
+        _proxyUnavailable = true;
       } catch (_) {
         // Fallback ke daftar demo
       }
@@ -305,10 +316,10 @@ class MapsPlacesService {
       return cached;
     }
 
-    // 2. Jika Supabase aktif, panggil Edge Function proxy
-    if (AppEnv.isSupabaseConfigured && _supabase != null) {
+    // 2. Jika Edge Function proxy diaktifkan, panggil Places Proxy
+    if (_canInvokeProxy) {
       try {
-        final res = await _supabase.functions.invoke(
+        final res = await _supabase!.functions.invoke(
           'maps-proxy',
           body: <String, dynamic>{
             'action': 'search-workshops',
@@ -383,12 +394,20 @@ class MapsPlacesService {
             return results;
           }
         }
+      } on FunctionException {
+        _proxyUnavailable = true;
       } catch (_) {
-        // Fallback otomatis ke data demo jika offline / proxy bermasalah
+        // Fallback otomatis ke Supabase / data lokal jika proxy bermasalah
       }
     }
 
-    // 3. Fallback ke data demo berlabel MotoCare
+    // Pada mode Supabase live, kembalikan list kosong agar HybridWorkshopRepository
+    // mengambil data bengkel nyata dari tabel `workshops` di Supabase (bukan mock).
+    if (AppEnv.isSupabaseConfigured) {
+      return <Workshop>[];
+    }
+
+    // 3. Fallback ke data demo untuk mode mock murni & unit test
     final fallbackList = await MockWorkshopRepository().getWorkshops(
       query: clean,
       cityOrRegency: city,

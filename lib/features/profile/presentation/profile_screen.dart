@@ -5,6 +5,7 @@ import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../auth/presentation/auth_state_provider.dart';
@@ -36,6 +37,9 @@ class ProfileScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: canNavigateBack(context)
+            ? const AppBarBackButton(fallbackRoute: '/home')
+            : null,
         title: const Text(
           'Akun saya',
           style: TextStyle(
@@ -144,13 +148,15 @@ class ProfileScreen extends ConsumerWidget {
             ),
             const Divider(height: 1, color: Color(0xFFF0EAE1)),
 
-            _buildMenuItem(
-              icon: Icons.two_wheeler_rounded,
-              title: 'Motor saya',
-              subtitle: 'Data kendaraan dan perawatan',
-              onTap: () => context.push('/motors'),
-            ),
-            const Divider(height: 1, color: Color(0xFFF0EAE1)),
+            if (user == null || (!user.isMechanic && !user.isAdmin)) ...<Widget>[
+              _buildMenuItem(
+                icon: Icons.two_wheeler_rounded,
+                title: 'Motor saya',
+                subtitle: 'Data kendaraan dan perawatan',
+                onTap: () => context.push('/motors'),
+              ),
+              const Divider(height: 1, color: Color(0xFFF0EAE1)),
+            ],
 
             _buildMenuItem(
               icon: Icons.notifications_none_rounded,

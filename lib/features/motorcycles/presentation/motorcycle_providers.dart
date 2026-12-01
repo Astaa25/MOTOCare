@@ -54,6 +54,7 @@ class MotorcyclesNotifier extends StateNotifier<AsyncValue<List<Motorcycle>>> {
     String? transmission,
     String? fuelType,
     String? photoUrl,
+    bool setAsActive = false,
   }) async {
     final uid = _userId ?? 'demo-user-id';
     final result = await _repository.addMotorcycle(
@@ -69,8 +70,21 @@ class MotorcyclesNotifier extends StateNotifier<AsyncValue<List<Motorcycle>>> {
       transmission: transmission,
       fuelType: fuelType,
       photoUrl: photoUrl,
+      setAsActive: setAsActive,
     );
 
+    if (result.isSuccess) {
+      await loadMotorcycles();
+    }
+    return result;
+  }
+
+  Future<Result<Motorcycle>> setActiveMotorcycle(String motorcycleId) async {
+    final uid = _userId ?? 'demo-user-id';
+    final result = await _repository.setActiveMotorcycle(
+      userId: uid,
+      motorcycleId: motorcycleId,
+    );
     if (result.isSuccess) {
       await loadMotorcycles();
     }
@@ -116,10 +130,16 @@ final motorcyclesProvider =
   return MotorcyclesNotifier(repository, user?.id);
 });
 
-/// Provider sepeda motor aktif utama (MVP: motor pertama yang dimiliki pengguna)
+/// Provider sepeda motor aktif utama milik pengguna (berdasarkan status `isActive` dari DB)
 final activeMotorcycleProvider = Provider<AsyncValue<Motorcycle?>>((ref) {
   final asyncList = ref.watch(motorcyclesProvider);
-  return asyncList.whenData((list) => list.isNotEmpty ? list.first : null);
+  return asyncList.whenData((list) {
+    if (list.isEmpty) return null;
+    for (final motor in list) {
+      if (motor.isActive) return motor;
+    }
+    return list.first;
+  });
 });
 
 /// Provider detail sepeda motor berdasarkan ID

@@ -27,9 +27,11 @@ import '../../features/help_requests/presentation/live_tracking_screen.dart';
 import '../../features/help_requests/presentation/location_picker_screen.dart';
 import '../../features/help_requests/presentation/my_help_requests_screen.dart';
 import '../../features/home/presentation/admin_home_screen.dart';
+import '../../features/home/presentation/mechanic_navigation_screen.dart';
 import '../../features/motorcycles/presentation/motorcycle_providers.dart';
 import '../../features/tutorials/presentation/tutorial_detail_screen.dart';
 import '../widgets/animated_loading.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/app_background.dart';
 import '../widgets/empty_state.dart';
 import '../../features/tutorials/presentation/tutorials_screen.dart';
@@ -60,7 +62,22 @@ class RouterNotifier extends ChangeNotifier {
     final bool isSplash = location == '/splash';
     final bool isCatalog = location == '/catalog';
 
-    if (isSplash || isCatalog) return null;
+    if (isCatalog) return null;
+
+    if (location == '/') {
+      if (!authState.isInitialized) return '/splash';
+      return isAuth ? '/home' : '/login';
+    }
+
+    // Saat browser direfresh (F5) di rute terlindungi, tunggu sesi auth selesai dimuat
+    // terlebih dahulu di /splash dengan mempertahankan URL tujuan asli.
+    if (!authState.isInitialized) {
+      if (isSplash || isLoggingIn) return null;
+      final intended = state.uri.toString();
+      return '/splash?redirect=${Uri.encodeComponent(intended)}';
+    }
+
+    if (isSplash) return null;
 
     // Jika belum autentikasi dan mengakses rute terlindungi -> lempar ke login
     if (!isAuth && !isLoggingIn) {
@@ -70,6 +87,24 @@ class RouterNotifier extends ChangeNotifier {
     // Jika sudah login dan mencoba membuka halaman login/register -> lempar ke home
     if (isAuth && isLoggingIn) {
       return '/home';
+    }
+
+    // Pengamanan navigasi lintas role (isolasi Pelanggan / Mekanik / Admin)
+    if (isAuth && authState.user != null) {
+      final user = authState.user!;
+      if (location == '/admin' && !user.isAdmin) {
+        return '/home';
+      }
+      if (location == '/mechanic/navigate' && !user.isMechanic) {
+        return '/home';
+      }
+      if (user.isMechanic &&
+          (location.startsWith('/motors') ||
+              location.startsWith('/service-history') ||
+              location.startsWith('/reminders') ||
+              location.startsWith('/help'))) {
+        return '/home';
+      }
     }
 
     return null;
@@ -83,6 +118,7 @@ final routerNotifierProvider = Provider<RouterNotifier>((ref) {
 /// Provider GoRouter aplikasi MotoCare sesuai PRD bagian 8
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = ref.watch(routerNotifierProvider);
+  GoRouter.optionURLReflectsImperativeAPIs = true;
 
   return GoRouter(
     initialLocation: '/splash',
@@ -99,7 +135,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Splash Screen (M0)
       GoRoute(
         path: '/splash',
-        builder: (context, state) => const SplashScreen(),
+        builder: (context, state) => SplashScreen(
+          redirectAfterInit: state.uri.queryParameters['redirect'],
+        ),
       ),
 
       // Autentikasi (M2)
@@ -390,6 +428,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      GoRoute(
+        path: '/mechanic/navigate',
+        pageBuilder: (context, state) => AppMotion.sharedAxisPage(
+          key: state.pageKey,
+          child: const MechanicNavigationScreen(),
+        ),
+      ),
 
       // Pintasan Global Riwayat Servis & Pengingat (dari Beranda agar tidak 404)
       GoRoute(
@@ -449,6 +494,7 @@ class _ActiveMotorcycleShortcutScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/home'),
         title: Text(isReminders ? 'Pengingat Servis' : 'Riwayat Servis'),
       ),
       body: AppBackground(

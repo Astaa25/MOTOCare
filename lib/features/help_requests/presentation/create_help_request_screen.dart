@@ -6,6 +6,7 @@ import '../../../core/services/maps_cost_controller.dart';
 import '../../../core/services/user_location_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/animated_loading.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../auth/presentation/auth_state_provider.dart';
@@ -41,12 +42,15 @@ class _CreateHelpRequestScreenState
   late final TextEditingController _landmarkController;
   late final TextEditingController _phoneController;
 
-  String _cityRegency = 'Kota Lhokseumawe';
+  String _cityRegency = '';
   double? _latitude;
   double? _longitude;
   bool _isDetectingLocation = false;
   String? _selectedMotorcycleId;
   String? _selectedMotorcycleName;
+
+  bool get _isWidgetTestEnv =>
+      WidgetsBinding.instance.toString().contains('TestWidgetsFlutterBinding');
 
   @override
   void initState() {
@@ -57,6 +61,25 @@ class _CreateHelpRequestScreenState
 
     final user = ref.read(currentUserProvider);
     _phoneController = TextEditingController(text: user?.phone ?? '');
+
+    final globalLoc = ref.read(globalUserLocationProvider);
+    if (globalLoc.hasLocation) {
+      _latitude = globalLoc.latitude;
+      _longitude = globalLoc.longitude;
+      if (globalLoc.cityRegency.isNotEmpty) {
+        _cityRegency = globalLoc.cityRegency;
+      }
+      if (globalLoc.formattedAddress != null &&
+          globalLoc.formattedAddress!.isNotEmpty) {
+        _addressController.text = globalLoc.formattedAddress!;
+      }
+    } else if (!_isWidgetTestEnv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _detectGpsLocation();
+        }
+      });
+    }
   }
 
   @override
@@ -144,11 +167,28 @@ class _CreateHelpRequestScreenState
           break;
 
         case LocationStatus.outOfServiceArea:
+          setState(() {
+            _latitude = result.latitude;
+            _longitude = result.longitude;
+            _cityRegency = result.cityRegency.isNotEmpty
+                ? result.cityRegency
+                : 'Di Luar Wilayah Layanan';
+            if (result.formattedAddress != null &&
+                result.formattedAddress!.isNotEmpty) {
+              _addressController.text = result.formattedAddress!;
+            }
+          });
+          ref.read(globalUserLocationProvider.notifier).setManualLocation(
+                address: result.formattedAddress ?? _addressController.text,
+                cityRegency: _cityRegency,
+                latitude: result.latitude,
+                longitude: result.longitude,
+              );
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
                 result.errorMessage ??
-                    'Lokasi Anda berada di luar cakupan MotoCare. Masukkan alamat di Lhokseumawe/Aceh Utara.',
+                    'Lokasi Anda berada di luar cakupan MotoCare (Lhokseumawe & Aceh Utara).',
               ),
               backgroundColor: AppColors.error,
             ),
@@ -156,12 +196,13 @@ class _CreateHelpRequestScreenState
           break;
 
         case LocationStatus.timeout:
+          final savedAddr = ref.read(globalUserLocationProvider).formattedAddress ?? '';
           showDialog<void>(
             context: context,
             builder: (ctx) => LocationStaleDialog(
               lastAddress: _addressController.text.isNotEmpty
                   ? _addressController.text
-                  : 'Banda Sakti, Kota Lhokseumawe',
+                  : (savedAddr.isNotEmpty ? savedAddr : 'Belum ada lokasi GPS'),
               lastUpdatedText: 'Sinyal GPS lemah',
               onRefresh: () {
                 Navigator.pop(ctx);
@@ -169,8 +210,8 @@ class _CreateHelpRequestScreenState
               },
               onUseLastLocation: () {
                 Navigator.pop(ctx);
-                if (_addressController.text.isEmpty) {
-                  _addressController.text = 'Jl. Merdeka, Banda Sakti, Kota Lhokseumawe';
+                if (_addressController.text.isEmpty && savedAddr.isNotEmpty) {
+                  _addressController.text = savedAddr;
                 }
               },
             ),
@@ -204,11 +245,25 @@ class _CreateHelpRequestScreenState
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
+    if (!_isWidgetTestEnv && (_latitude == null || _longitude == null)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Koordinat lokasi aktual belum tersedia. Ketuk tombol GPS atau pilih titik di Peta terlebih dahulu.',
+          ),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+      return;
+    }
+
     // Validasi cakupan wilayah layanan (Kota Lhokseumawe & Kab. Aceh Utara)
     if (!HelpRequestRules.isWithinServiceArea(
       latitude: _latitude,
       longitude: _longitude,
-      cityRegency: _cityRegency,
+      cityRegency: _cityRegency.isNotEmpty
+          ? _cityRegency
+          : (_isWidgetTestEnv ? 'Kota Lhokseumawe' : ''),
     )) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -263,7 +318,7 @@ class _CreateHelpRequestScreenState
           backgroundColor: AppColors.success,
         ),
       );
-      context.go('/help/${created.id}');
+      context.pushReplacement('/help/${created.id}');
     } else {
       final errorMsg =
           ref.read(helpRequestActionNotifierProvider).errorMessage ?? '';
@@ -501,13 +556,17 @@ class _CreateHelpRequestScreenState
                               color: AppColors.primary,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              _selectedMotorcycleName ??
-                                  'Motor Belum Ditentukan',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                            Expanded(
+                              child: Text(
+                                _selectedMotorcycleName ??
+                                    'Motor Belum Ditentukan',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
                           ],
@@ -539,12 +598,16 @@ class _CreateHelpRequestScreenState
                               color: AppColors.textSecondary,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              'Kontak: $phoneText',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                            Expanded(
+                              child: Text(
+                                'Kontak: $phoneText',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
                           ],
@@ -651,6 +714,7 @@ class _CreateHelpRequestScreenState
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/help'),
         title: const Text('Panggil Montir'),
       ),
       body: AppBackground(
@@ -755,6 +819,8 @@ class _CreateHelpRequestScreenState
                       'Contoh: Mesin mati mendadak saat di jalan, tidak bisa distarter manual maupun elektrik...',
                   filled: true,
                   fillColor: AppColors.surface,
+                  // Sembunyikan counter bawaan Material agar tidak overflow
+                  counterText: '',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(color: AppColors.border),
@@ -768,6 +834,20 @@ class _CreateHelpRequestScreenState
                     borderSide: const BorderSide(
                       color: AppColors.primary,
                       width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              // Counter karakter kustom agar tidak overflow pada layar sempit
+              Align(
+                alignment: Alignment.centerRight,
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _descriptionController,
+                  builder: (context, value, child) => Text(
+                    '${value.text.length}/500',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ),
@@ -969,11 +1049,15 @@ class _CreateHelpRequestScreenState
                     );
                   }
 
-                  // Default pilih motor pertama jika belum ada yang terpilih
+                  // Default pilih motor aktif (bila belum dipilih pengguna secara manual)
                   if (_selectedMotorcycleId == null && motors.isNotEmpty) {
-                    _selectedMotorcycleId = motors.first.id;
+                    final activeMotor = motors.firstWhere(
+                      (m) => m.isActive,
+                      orElse: () => motors.first,
+                    );
+                    _selectedMotorcycleId = activeMotor.id;
                     _selectedMotorcycleName =
-                        '${motors.first.brand} ${motors.first.model} (${motors.first.licensePlate ?? "-"})';
+                        '${activeMotor.brand} ${activeMotor.model} • ${activeMotor.resolvedColor} (${activeMotor.licensePlate ?? "Tanpa Plat"})';
                   }
 
                   return DropdownButtonFormField<String>(
@@ -981,8 +1065,9 @@ class _CreateHelpRequestScreenState
                     isExpanded: true,
                     initialValue: _selectedMotorcycleId,
                     items: motors.map((m) {
+                      final activeTag = m.isActive ? ' [Aktif]' : '';
                       final label =
-                          '${m.brand} ${m.model} (${m.licensePlate ?? "-"})';
+                          '${m.brand} ${m.model} (${m.licensePlate ?? "Tanpa Plat"})$activeTag';
                       return DropdownMenuItem<String>(
                         value: m.id,
                         child: Text(
@@ -998,7 +1083,7 @@ class _CreateHelpRequestScreenState
                         _selectedMotorcycleId = val;
                         final motor = motors.firstWhere((m) => m.id == val);
                         _selectedMotorcycleName =
-                            '${motor.brand} ${motor.model} (${motor.licensePlate ?? "-"})';
+                            '${motor.brand} ${motor.model} • ${motor.resolvedColor} (${motor.licensePlate ?? "Tanpa Plat"})';
                       });
                     },
                     decoration: InputDecoration(

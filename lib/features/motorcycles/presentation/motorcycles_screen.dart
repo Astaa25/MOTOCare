@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/error_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
@@ -30,6 +31,7 @@ class MotorcyclesScreen extends ConsumerWidget {
       return Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
+          leading: const AppBarBackButton(fallbackRoute: '/home'),
           title: Text(isMech ? 'Garasi Tidak Tersedia' : 'Akses Dibatasi'),
         ),
         body: Center(
@@ -92,6 +94,9 @@ class MotorcyclesScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: canNavigateBack(context)
+            ? const AppBarBackButton(fallbackRoute: '/home')
+            : null,
         title: const Text(
           'Motor Saya',
           style: TextStyle(
@@ -138,22 +143,30 @@ class MotorcyclesScreen extends ConsumerWidget {
           ),
           data: (List<Motorcycle> motors) {
             if (motors.isEmpty) {
-              return EmptyState(
-                key: const Key('empty_motorcycles_state'),
-                icon: Icons.two_wheeler_rounded,
-                title: 'Belum Ada Sepeda Motor',
-                message:
-                    'Tambahkan motor Anda untuk mulai memantau servis berkala, pengingat kilometer, dan memanggil bantuan montir.',
-                actionLabel: 'Tambah Motor Sekarang',
-                onAction: () => context.push('/motors/new'),
+              return SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 96),
+                child: EmptyState(
+                  key: const Key('empty_motorcycles_state'),
+                  icon: Icons.two_wheeler_rounded,
+                  title: 'Belum Ada Sepeda Motor',
+                  message:
+                      'Tambahkan motor Anda untuk mulai memantau servis berkala, pengingat kilometer, dan memanggil bantuan montir.',
+                  actionLabel: 'Tambah Motor Sekarang',
+                  onAction: () => context.push('/motors/new'),
+                ),
               );
             }
+
+            final activeMotor = motors.firstWhere(
+              (m) => m.isActive,
+              orElse: () => motors.first,
+            );
 
             return RefreshIndicator(
               color: AppColors.action,
               onRefresh: () => ref.read(motorcyclesProvider.notifier).loadMotorcycles(),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, AppTokens.tabContentBottomPadding),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 128),
                 children: <Widget>[
                   const Text(
                     'Kenali motor, rawat lebih mudah.',
@@ -184,6 +197,25 @@ class MotorcyclesScreen extends ConsumerWidget {
                           engineCc: motor.resolvedEngineCc,
                           transmission: motor.resolvedTransmission,
                           photoUrl: motor.resolvedPhotoPath,
+                          isActive: motor.isActive,
+                          onSetActive: motor.isActive
+                              ? null
+                              : () async {
+                                  final res = await ref
+                                      .read(motorcyclesProvider.notifier)
+                                      .setActiveMotorcycle(motor.id);
+                                  if (!context.mounted) return;
+                                  res.when(
+                                    onSuccess: (_) => AppToast.showSuccess(
+                                      context,
+                                      '${motor.name} dipilih sebagai Motor Aktif.',
+                                    ),
+                                    onFailure: (err) => AppToast.showError(
+                                      context,
+                                      err.message,
+                                    ),
+                                  );
+                                },
                           statusBadge: motor.isMileageStale
                               ? const StatusChip(
                                   label: 'KM Perlu Update',
@@ -218,7 +250,7 @@ class MotorcyclesScreen extends ConsumerWidget {
                       subtitle: 'Catatan pekerjaan dan biaya',
                       icon: Icons.history_rounded,
                       iconBg: AppColors.softButter,
-                      onTap: () => context.push('/motors/${motors.first.id}/services'),
+                      onTap: () => context.push('/motors/${activeMotor.id}/services'),
                     ),
                     const SizedBox(height: 10),
                     _buildMaintenanceActionCard(
@@ -227,7 +259,7 @@ class MotorcyclesScreen extends ConsumerWidget {
                       subtitle: 'Jadwal berdasarkan tanggal atau km',
                       icon: Icons.event_note_rounded,
                       iconBg: AppColors.softButter,
-                      onTap: () => context.push('/motors/${motors.first.id}/reminders'),
+                      onTap: () => context.push('/motors/${activeMotor.id}/reminders'),
                     ),
                   ],
                 ],
@@ -249,6 +281,7 @@ class MotorcyclesScreen extends ConsumerWidget {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
+    floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
 

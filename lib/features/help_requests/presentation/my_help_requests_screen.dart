@@ -5,6 +5,7 @@ import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/error_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
@@ -24,6 +25,9 @@ class MyHelpRequestsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: canNavigateBack(context)
+            ? const AppBarBackButton(fallbackRoute: '/home')
+            : null,
         title: const Text(
           'Aktivitas',
           style: TextStyle(
@@ -332,6 +336,8 @@ class _HelpRequestCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             request.issueCategory,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -339,12 +345,16 @@ class _HelpRequestCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        StatusChip(
-                          label: status.label,
-                          icon: status.icon,
-                          backgroundColor: status.backgroundColor,
-                          textColor: status.textColor,
-                          borderColor: status.borderColor,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          flex: 0,
+                          child: StatusChip(
+                            label: status.label,
+                            icon: status.icon,
+                            backgroundColor: status.backgroundColor,
+                            textColor: status.textColor,
+                            borderColor: status.borderColor,
+                          ),
                         ),
                       ],
                     ),

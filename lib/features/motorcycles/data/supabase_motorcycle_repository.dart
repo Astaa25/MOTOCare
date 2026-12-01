@@ -22,13 +22,22 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
             .from('vehicles')
             .select()
             .eq('owner_id', userId)
-            .order('created_at', ascending: false);
+            .order('is_active', ascending: false)
+            .order('created_at', ascending: true);
       } catch (_) {
-        response = await _client
-            .from('motorcycles')
-            .select()
-            .eq('user_id', userId)
-            .order('created_at', ascending: false);
+        try {
+          response = await _client
+              .from('vehicles')
+              .select()
+              .eq('owner_id', userId)
+              .order('created_at', ascending: true);
+        } catch (_) {
+          response = await _client
+              .from('motorcycles')
+              .select()
+              .eq('user_id', userId)
+              .order('created_at', ascending: true);
+        }
       }
 
       final motorcycles = response.map(Motorcycle.fromJson).toList();
@@ -47,17 +56,28 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
             .from('vehicles')
             .select()
             .eq('owner_id', userId)
-            .order('created_at', ascending: false)
+            .order('is_active', ascending: false)
+            .order('created_at', ascending: true)
             .limit(1)
             .maybeSingle();
       } catch (_) {
-        response = await _client
-            .from('motorcycles')
-            .select()
-            .eq('user_id', userId)
-            .order('created_at', ascending: false)
-            .limit(1)
-            .maybeSingle();
+        try {
+          response = await _client
+              .from('vehicles')
+              .select()
+              .eq('owner_id', userId)
+              .order('created_at', ascending: true)
+              .limit(1)
+              .maybeSingle();
+        } catch (_) {
+          response = await _client
+              .from('motorcycles')
+              .select()
+              .eq('user_id', userId)
+              .order('created_at', ascending: true)
+              .limit(1)
+              .maybeSingle();
+        }
       }
 
       if (response == null) {
@@ -108,6 +128,7 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
     String? transmission,
     String? fuelType,
     String? photoUrl,
+    bool setAsActive = false,
   }) async {
     final spec = MotorcycleCatalog.findSpec(brand, model);
     final resolvedColor =
@@ -122,10 +143,11 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
         (fuelType != null && fuelType.trim().isNotEmpty) ? fuelType.trim() : spec.fuelType;
     final resolvedPhoto =
         (photoUrl != null && photoUrl.trim().isNotEmpty) ? photoUrl.trim() : spec.assetPath;
+    final rawPlate = licensePlate?.trim().toUpperCase();
+    final normalizedPlate = (rawPlate != null && rawPlate.isNotEmpty) ? rawPlate : null;
 
     try {
       try {
-        // Coba insert lengkap dengan kolom detail (jika migrasi 0006 sudah diterapkan)
         final response = await _client
             .from('vehicles')
             .insert(<String, dynamic>{
@@ -133,7 +155,7 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
               'brand': brand.trim(),
               'model': model.trim(),
               'production_year': productionYear,
-              'license_plate': licensePlate?.trim().toUpperCase(),
+              'license_plate': normalizedPlate,
               'current_km': currentMileage,
               'color': resolvedColor,
               'category': resolvedCategory,
@@ -141,13 +163,14 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
               'transmission': resolvedTrans,
               'fuel_type': resolvedFuel,
               'photo_url': resolvedPhoto,
+              'is_active': setAsActive,
               'is_simulation': false,
             })
             .select()
             .single();
         return Result.success(Motorcycle.fromJson(response));
       } catch (_) {
-        // Fallback aman bila skema Supabase live belum memiliki kolom detail 0006
+        // Fallback aman bila skema Supabase live belum menjalankan migrasi 0008 (kolom is_active)
         try {
           final response = await _client
               .from('vehicles')
@@ -156,7 +179,28 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
                 'brand': brand.trim(),
                 'model': model.trim(),
                 'production_year': productionYear,
-                'license_plate': licensePlate?.trim().toUpperCase(),
+                'license_plate': normalizedPlate,
+                'current_km': currentMileage,
+                'color': resolvedColor,
+                'category': resolvedCategory,
+                'engine_cc': resolvedCc,
+                'transmission': resolvedTrans,
+                'fuel_type': resolvedFuel,
+                'photo_url': resolvedPhoto,
+                'is_simulation': false,
+              })
+              .select()
+              .single();
+          return Result.success(Motorcycle.fromJson(response));
+        } catch (_) {
+          final response = await _client
+              .from('vehicles')
+              .insert(<String, dynamic>{
+                'owner_id': userId,
+                'brand': brand.trim(),
+                'model': model.trim(),
+                'production_year': productionYear,
+                'license_plate': normalizedPlate,
                 'current_km': currentMileage,
                 'is_simulation': false,
               })
@@ -172,32 +216,32 @@ class SupabaseMotorcycleRepository implements MotorcycleRepository {
               photoUrl: resolvedPhoto,
             ),
           );
-        } catch (_) {
-          final now = DateTime.now().toIso8601String();
-          final response = await _client
-              .from('motorcycles')
-              .insert(<String, dynamic>{
-                'user_id': userId,
-                'brand': brand.trim(),
-                'model': model.trim(),
-                'production_year': productionYear,
-                'license_plate': licensePlate?.trim().toUpperCase(),
-                'current_mileage': currentMileage,
-                'mileage_updated_at': now,
-                'color': resolvedColor,
-                'category': resolvedCategory,
-                'engine_cc': resolvedCc,
-                'transmission': resolvedTrans,
-                'fuel_type': resolvedFuel,
-                'photo_url': resolvedPhoto,
-                'created_at': now,
-                'updated_at': now,
-              })
-              .select()
-              .single();
-          return Result.success(Motorcycle.fromJson(response));
         }
       }
+    } catch (e) {
+      return Result.failure(AppException.fromError(e));
+    }
+  }
+
+  @override
+  Future<Result<Motorcycle>> setActiveMotorcycle({
+    required String userId,
+    required String motorcycleId,
+  }) async {
+    try {
+      final response = await _client.rpc(
+        'set_active_vehicle',
+        params: <String, dynamic>{'p_vehicle_id': motorcycleId},
+      );
+      if (response is Map<String, dynamic>) {
+        return Result.success(Motorcycle.fromJson(response));
+      }
+      if (response is Map) {
+        return Result.success(
+          Motorcycle.fromJson(Map<String, dynamic>.from(response)),
+        );
+      }
+      return await getMotorcycleById(motorcycleId);
     } catch (e) {
       return Result.failure(AppException.fromError(e));
     }

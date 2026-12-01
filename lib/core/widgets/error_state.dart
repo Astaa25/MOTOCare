@@ -20,8 +20,9 @@ class ErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 24.0),
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
@@ -63,12 +64,14 @@ class ErrorState extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            PrimaryButton(
-              key: const Key('error_state_retry_button'),
-              label: 'Coba lagi',
-              icon: Icons.refresh_rounded,
-              onPressed: onRetry,
-              width: 180,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 220),
+              child: PrimaryButton(
+                key: const Key('error_state_retry_button'),
+                label: 'Coba lagi',
+                icon: Icons.refresh_rounded,
+                onPressed: onRetry,
+              ),
             ),
           ],
         ),

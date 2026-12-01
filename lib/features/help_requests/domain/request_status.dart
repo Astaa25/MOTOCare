@@ -96,8 +96,9 @@ enum RequestStatus {
       case RequestStatus.pending:
         return 'MENUNGGU';
       case RequestStatus.accepted:
-      case RequestStatus.onTheWay:
         return 'DITERIMA';
+      case RequestStatus.onTheWay:
+        return 'DALAM_PERJALANAN';
       case RequestStatus.inProgress:
         return 'SEDANG_DITANGANI';
       case RequestStatus.completed:
@@ -105,8 +106,9 @@ enum RequestStatus {
       case RequestStatus.rejected:
         return 'DITOLAK';
       case RequestStatus.cancelled:
-      case RequestStatus.expired:
         return 'DIBATALKAN';
+      case RequestStatus.expired:
+        return 'KEDALUWARSA';
     }
   }
 

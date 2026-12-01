@@ -7,6 +7,7 @@ import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/error_state.dart';
@@ -70,6 +71,9 @@ class _TutorialsScreenState extends ConsumerState<TutorialsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: canNavigateBack(context)
+            ? const AppBarBackButton(fallbackRoute: '/home')
+            : null,
         title: const Text(
           'Tutorial Perawatan',
           style: TextStyle(
@@ -80,12 +84,6 @@ class _TutorialsScreenState extends ConsumerState<TutorialsScreen> {
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: Navigator.of(context).canPop()
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.deepTeal),
-                onPressed: () => Navigator.of(context).pop(),
-              )
-            : null,
         actions: <Widget>[
           if (AppEnv.showDemoFeatures)
             Container(

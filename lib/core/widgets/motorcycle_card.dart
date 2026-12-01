@@ -29,6 +29,8 @@ class MotorcycleCard extends StatelessWidget {
   final int? engineCc;
   final String? transmission;
   final String? photoUrl;
+  final bool isActive;
+  final VoidCallback? onSetActive;
   final VoidCallback? onUpdateMileage;
   final VoidCallback? onViewServices;
   final VoidCallback? onViewReminders;
@@ -51,6 +53,8 @@ class MotorcycleCard extends StatelessWidget {
     this.engineCc,
     this.transmission,
     this.photoUrl,
+    this.isActive = false,
+    this.onSetActive,
     this.onUpdateMileage,
     this.onViewServices,
     this.onViewReminders,
@@ -74,82 +78,173 @@ class MotorcycleCard extends StatelessWidget {
                   gradient: AppColors.vehicleCardGradient,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    heroTag != null && heroTag!.isNotEmpty
-                        ? Hero(
-                            tag: 'motor_icon_$heroTag',
-                            child: _buildMotorIcon(),
-                          )
-                        : _buildMotorIcon(),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            '$brand $model',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 6,
-                            runSpacing: 4,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        heroTag != null && heroTag!.isNotEmpty
+                            ? Hero(
+                                tag: 'motor_icon_$heroTag',
+                                child: _buildMotorIcon(),
+                              )
+                            : _buildMotorIcon(),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                'Tahun $productionYear',
+                                '$brand $model',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFFD5E5E3),
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  letterSpacing: -0.3,
                                 ),
                               ),
-                              if (licensePlate != null && licensePlate!.isNotEmpty) ...<Widget>[
-                                const Text('•', style: TextStyle(color: Color(0xFFD5E5E3), fontSize: 10)),
-                                // Plat nomor fisik Indonesia: latar putih bersih, garis tepi charcoal tegas (#243830), font tebal khas plat
-                                heroTag != null && heroTag!.isNotEmpty
-                                    ? Hero(
-                                        tag: 'motor_plate_$heroTag',
-                                        child: _buildLicensePlateBadge(licensePlate!),
-                                      )
-                                    : _buildLicensePlateBadge(licensePlate!),
-                              ],
+                              const SizedBox(height: 4),
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: <Widget>[
+                                  Text(
+                                    'Tahun $productionYear',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFFD5E5E3),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (licensePlate != null && licensePlate!.isNotEmpty) ...<Widget>[
+                                    const Text('•', style: TextStyle(color: Color(0xFFD5E5E3), fontSize: 10)),
+                                    heroTag != null && heroTag!.isNotEmpty
+                                        ? Hero(
+                                            tag: 'motor_plate_$heroTag',
+                                            child: _buildLicensePlateBadge(licensePlate!),
+                                          )
+                                        : _buildLicensePlateBadge(licensePlate!),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: <Widget>[
+                                  _buildDarkSpecPill(
+                                    label: color ?? MotorcycleCatalog.findSpec(brand, model).defaultColor,
+                                    dotColor: MotorcycleCatalog.resolveSwatchColor(
+                                      color ?? MotorcycleCatalog.findSpec(brand, model).defaultColor,
+                                    ),
+                                  ),
+                                  _buildDarkSpecPill(
+                                    label: '${engineCc ?? MotorcycleCatalog.findSpec(brand, model).engineCc} cc',
+                                  ),
+                                  if (category != null && category!.isNotEmpty)
+                                    _buildDarkSpecPill(label: category!),
+                                ],
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: <Widget>[
-                              _buildDarkSpecPill(
-                                label: color ?? MotorcycleCatalog.findSpec(brand, model).defaultColor,
-                                dotColor: MotorcycleCatalog.resolveSwatchColor(
-                                  color ?? MotorcycleCatalog.findSpec(brand, model).defaultColor,
-                                ),
-                              ),
-                              _buildDarkSpecPill(
-                                label: '${engineCc ?? MotorcycleCatalog.findSpec(brand, model).engineCc} cc',
-                              ),
-                              if (category != null && category!.isNotEmpty)
-                                _buildDarkSpecPill(label: category!),
-                            ],
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    if (statusBadge != null) ...<Widget>[
-                      const SizedBox(width: 6),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 130),
-                        child: statusBadge!,
+                    if (isActive || onSetActive != null || statusBadge != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          if (isActive)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.emerald.withValues(alpha: 0.24),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: const Color(0xFF6EE7B7),
+                                  width: 1,
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 12,
+                                    color: Color(0xFF6EE7B7),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      'Motor Aktif',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (onSetActive != null)
+                            InkWell(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                onSetActive?.call();
+                              },
+                              borderRadius: BorderRadius.circular(999),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.radio_button_unchecked_rounded,
+                                      size: 12,
+                                      color: Colors.white,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'Jadikan Motor Aktif',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ?statusBadge,
+                        ],
                       ),
                     ],
                   ],
@@ -391,6 +486,8 @@ class MotorcycleCard extends StatelessWidget {
       child: MotorcycleImage(
         brand: brand,
         model: model,
+        color: color,
+        category: category,
         photoUrl: photoUrl,
         fit: BoxFit.contain,
         borderRadius: BorderRadius.circular(10),
@@ -424,12 +521,16 @@ class MotorcycleCard extends StatelessWidget {
             ),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
         ],

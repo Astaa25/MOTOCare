@@ -9,6 +9,7 @@ import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/motion.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/error_state.dart';
@@ -39,8 +40,12 @@ class HelpRequestDetailScreen extends ConsumerStatefulWidget {
 class _HelpRequestDetailScreenState
     extends ConsumerState<HelpRequestDetailScreen> {
   Timer? _countdownTimer;
+  Timer? _fallbackSyncTimer;
   StreamSubscription<ServiceRequest?>? _requestSub;
   Duration _remainingTime = Duration.zero;
+
+  bool get _isWidgetTestEnv =>
+      WidgetsBinding.instance.toString().contains('TestWidgetsFlutterBinding');
 
   @override
   void initState() {
@@ -52,20 +57,42 @@ class _HelpRequestDetailScreenState
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _fallbackSyncTimer?.cancel();
     _requestSub?.cancel();
     super.dispose();
   }
 
   void _subscribeStatusUpdates() {
     _requestSub?.cancel();
+    _fallbackSyncTimer?.cancel();
     _requestSub = ref
         .read(helpRequestRepositoryProvider)
         .watchRequest(widget.requestId)
         .listen((updated) {
       if (mounted && updated != null) {
         ref.invalidate(helpRequestDetailProvider(widget.requestId));
+        ref.invalidate(myHelpRequestsProvider);
+        ref.invalidate(activeHelpRequestProvider);
       }
-    });
+    }, onError: (_) {});
+
+    // Fallback sinkronisasi berkala bila WebSocket Realtime sempat terputus
+    if (!_isWidgetTestEnv && AppEnv.isSupabaseConfigured) {
+      _fallbackSyncTimer =
+          Timer.periodic(const Duration(seconds: 6), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        final current =
+            ref.read(helpRequestDetailProvider(widget.requestId)).valueOrNull;
+        if (current != null && !current.status.isActive) {
+          timer.cancel();
+          return;
+        }
+        ref.invalidate(helpRequestDetailProvider(widget.requestId));
+      });
+    }
   }
 
   void _startCountdown() {
@@ -159,6 +186,7 @@ class _HelpRequestDetailScreenState
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/help'),
         title: const Text('Detail Panggilan Montir'),
         actions: <Widget>[
           IconButton(
@@ -290,11 +318,13 @@ class _HelpRequestDetailScreenState
                                 color: minutes <= 1 ? AppColors.error : AppColors.warning,
                               ),
                               const SizedBox(width: 6),
-                              const Text(
-                                'Batas konfirmasi mekanik: ',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.textSecondary,
+                              const Flexible(
+                                child: Text(
+                                  'Batas konfirmasi mekanik: ',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
                                 ),
                               ),
                               AnimatedDefaultTextStyle(
@@ -391,6 +421,80 @@ class _HelpRequestDetailScreenState
                             ),
                           ),
                         ],
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final reviewsAsync = ref.watch(
+                              mechanicPublicReviewsProvider(request.mechanic!.id),
+                            );
+                            return reviewsAsync.when(
+                              loading: () => const SizedBox.shrink(),
+                              error: (_, _) => const SizedBox.shrink(),
+                              data: (reviews) {
+                                final double? avg = request.mechanic!.ratingAvg;
+                                if (reviews.isEmpty && (avg == null || avg <= 0)) {
+                                  return const SizedBox.shrink();
+                                }
+                                final double effectiveAvg = reviews.isNotEmpty
+                                    ? reviews
+                                            .map((r) => (r['rating'] as num?)?.toDouble() ?? 0.0)
+                                            .fold(0.0, (a, b) => a + b) /
+                                        reviews.length
+                                    : avg!;
+                                final firstComment = reviews
+                                    .map((r) => (r['comment'] as String? ?? '').trim())
+                                    .firstWhere((c) => c.isNotEmpty, orElse: () => '');
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: AppColors.border),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Row(
+                                          children: <Widget>[
+                                            const Icon(Icons.star_rounded,
+                                                size: 16, color: Colors.amber),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                '${effectiveAvg.toStringAsFixed(1)} (${reviews.length} ulasan publik terverifikasi)',
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (firstComment.isNotEmpty) ...<Widget>[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '"$firstComment"',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontStyle: FontStyle.italic,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -485,12 +589,16 @@ class _HelpRequestDetailScreenState
                             color: AppColors.primary,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            request.issueCategory,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                          Expanded(
+                            child: Text(
+                              request.issueCategory,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                           ),
                         ],
@@ -747,10 +855,21 @@ class _HelpRequestDetailScreenState
                           onPressed: () {
                             ReviewRatingBottomSheet.show(
                               context,
-                              mechanicName: request.mechanic?.name ?? 'Bang Rudi Pratama',
-                              workshopName: request.mechanic?.workshopName ?? 'Bengkel Resmi Samudera Motor',
+                              mechanicName:
+                                  request.mechanic?.name ?? 'Mekanik Mitra MotoCare',
+                              workshopName: request.mechanic?.workshopName ??
+                                  'Layanan Darurat MotoCare',
                               onSubmit: (rating, comment) async {
-                                await Future<void>.delayed(const Duration(milliseconds: 500));
+                                await ref
+                                    .read(helpRequestRepositoryProvider)
+                                    .submitReview(
+                                      requestId: request.id,
+                                      rating: rating,
+                                      comment: comment,
+                                      mechanicId: request.mechanicId ??
+                                          request.mechanic?.id,
+                                      workshopId: request.mechanic?.workshopId,
+                                    );
                               },
                             );
                           },

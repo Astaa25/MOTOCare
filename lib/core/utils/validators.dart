@@ -98,14 +98,20 @@ abstract class AppValidators {
     return null;
   }
 
-  /// Validasi Plat Nomor: Opsional, maksimal 12 karakter
+  /// Validasi Plat Nomor: Opsional, huruf kapital/angka/spasi, maksimal 12 karakter
   static String? validateLicensePlate(String? value) {
     if (value == null || value.trim().isEmpty) {
       return null; // Opsional
     }
-    final trimmed = value.trim();
-    if (trimmed.length > 12) {
+    final normalized = value.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+    if (normalized.length < 3) {
+      return 'Plat nomor minimal 3 karakter (contoh: BK 1234 AB)';
+    }
+    if (normalized.length > 12) {
       return 'Plat nomor maksimal 12 karakter';
+    }
+    if (!RegExp(r'^[A-Z0-9\s\-]+$').hasMatch(normalized)) {
+      return 'Plat nomor hanya boleh berisi huruf, angka, dan spasi';
     }
     return null;
   }

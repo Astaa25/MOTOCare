@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/error_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
@@ -50,7 +51,7 @@ class ReminderDetailScreen extends ConsumerWidget {
               backgroundColor: AppColors.textPrimary,
             ),
           );
-          context.pop();
+          safeNavigateBack(context, fallbackRoute: '/reminders');
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -112,6 +113,7 @@ class ReminderDetailScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/reminders'),
         title: const Text(
           'Detail Pengingat Servis',
           style: TextStyle(
@@ -306,26 +308,36 @@ class ReminderDetailScreen extends ConsumerWidget {
                     },
                   ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 48,
-                    child: OutlinedButton.icon(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton(
                       key: const Key('mark_completed_button'),
-                      icon: const Icon(Icons.check_circle_outline_rounded, color: AppColors.success),
-                      label: const Text(
-                        'Tandai Selesai Tanpa Catat Servis',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
                       style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                         side: const BorderSide(color: AppColors.border),
                       ),
                       onPressed: () => _handleMarkCompleted(context, ref, reminder, currentKm),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(Icons.check_circle_outline_rounded, color: AppColors.success),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Tandai Selesai Tanpa Catat Servis',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ] else ...<Widget>[

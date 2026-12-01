@@ -59,7 +59,15 @@ class SupabaseAuthRepository implements AuthRepository {
       }
 
       return await _fetchProfile(user.id, user.email);
-    } on AuthException catch (_) {
+    } on AuthException catch (e) {
+      final code = int.tryParse(e.statusCode ?? '');
+      if (code != null && code >= 500) {
+        return const Result.failure(
+          ServerException(
+            'Server autentikasi mengalami gangguan internal (HTTP 500). Pastikan migrasi database telah diterapkan.',
+          ),
+        );
+      }
       // Pesan login gagal harus umum agar tidak mengungkap keberadaan akun (PRD 13.1)
       return const Result.failure(
         UnauthorizedException('Email atau kata sandi yang Anda masukkan salah.'),
@@ -75,14 +83,18 @@ class SupabaseAuthRepository implements AuthRepository {
     required String password,
     required String fullName,
     required String phone,
+    String role = 'owner',
   }) async {
     try {
+      final normalizedRole = role == 'mechanic' ? 'mechanic' : 'owner';
       final authResponse = await _client.auth.signUp(
         email: email.trim(),
         password: password,
         data: <String, dynamic>{
           'full_name': fullName.trim(),
+          'phone_number': phone.trim(),
           'phone': phone.trim(),
+          'role': normalizedRole,
         },
       );
 
@@ -91,17 +103,21 @@ class SupabaseAuthRepository implements AuthRepository {
         return const Result.failure(ServerException('Gagal membuat akun pengguna.'));
       }
 
+      if (authResponse.session == null) {
+        return const Result.failure(
+          ValidationException(
+            'Pendaftaran diterima. Silakan cek kotak masuk email Anda untuk konfirmasi sebelum masuk.',
+          ),
+        );
+      }
+
       // Update profil nomor telepon jika diperlukan (dukung kolom phone_number & phone)
       if (phone.isNotEmpty) {
         try {
           await _client.from('profiles').update(<String, dynamic>{
             'phone_number': phone.trim(),
           }).eq('id', user.id);
-        } catch (_) {
-          await _client.from('profiles').update(<String, dynamic>{
-            'phone': phone.trim(),
-          }).eq('id', user.id);
-        }
+        } catch (_) {}
       }
 
       return await _fetchProfile(user.id, user.email);

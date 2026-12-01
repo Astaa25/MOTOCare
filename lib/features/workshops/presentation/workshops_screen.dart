@@ -9,6 +9,7 @@ import '../../../core/services/user_location_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/animated_effects.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/loading_skeleton.dart';
@@ -135,6 +136,9 @@ class _WorkshopsScreenState extends ConsumerState<WorkshopsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: canNavigateBack(context)
+            ? const AppBarBackButton(fallbackRoute: '/home')
+            : null,
         title: const Text(
           'Bengkel Terverifikasi',
           style: TextStyle(
@@ -143,12 +147,6 @@ class _WorkshopsScreenState extends ConsumerState<WorkshopsScreen> {
             fontSize: 20,
           ),
         ),
-        leading: Navigator.of(context).canPop()
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.deepTeal),
-                onPressed: () => Navigator.of(context).pop(),
-              )
-            : null,
         actions: <Widget>[
           if (AppEnv.showDemoFeatures)
             Container(
@@ -239,10 +237,16 @@ class _WorkshopsScreenState extends ConsumerState<WorkshopsScreen> {
                             ),
                           ),
                           Text(
-                            globalLocation.formattedAddress ??
-                                (selectedCity != 'Semua'
-                                    ? selectedCity
-                                    : 'Kota Lhokseumawe & Kab. Aceh Utara'),
+                            globalLocation.isLoading
+                                ? 'Mendeteksi lokasi GPS...'
+                                : (globalLocation.hasLocation
+                                    ? (globalLocation.formattedAddress ??
+                                        (globalLocation.cityRegency.isNotEmpty
+                                            ? globalLocation.cityRegency
+                                            : '${globalLocation.latitude!.toStringAsFixed(4)}, ${globalLocation.longitude!.toStringAsFixed(4)}'))
+                                    : (selectedCity != 'Semua'
+                                        ? selectedCity
+                                        : 'Lokasi GPS belum aktif')),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -253,6 +257,32 @@ class _WorkshopsScreenState extends ConsumerState<WorkshopsScreen> {
                           ),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      key: const Key('btn_workshop_detect_gps'),
+                      tooltip: 'Deteksi lokasi GPS saat ini',
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: const EdgeInsets.all(4),
+                      icon: const Icon(
+                        Icons.gps_fixed_rounded,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      onPressed: () async {
+                        await ref.read(globalUserLocationProvider.notifier).detectLocation();
+                        if (!context.mounted) return;
+                        final st = ref.read(globalUserLocationProvider);
+                        if (st.hasLocation) {
+                          ref.invalidate(workshopsListProvider);
+                        } else if (st.errorMessage != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(st.errorMessage!),
+                              backgroundColor: AppColors.warning,
+                            ),
+                          );
+                        }
+                      },
                     ),
                     TextButton(
                       key: const Key('change_workshop_search_location_button'),
@@ -678,7 +708,7 @@ class _WorkshopCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  distance!,
+                                  'Lurus ~$distance',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,

@@ -15,17 +15,29 @@ import '../services/notification_service.dart';
 final MockNotificationRepository _mockNotificationRepo =
     MockNotificationRepository(populateDemoData: true);
 
-/// Provider repositori notifikasi
+/// Provider repositori notifikasi (otomatis terbarui saat status login berubah)
 final notificationRepositoryProvider = Provider<NotificationRepository>((ref) {
+  final authState = ref.watch(authStateProvider);
   if (AppEnv.useMock) {
     return _mockNotificationRepo;
   }
   try {
-    if (Supabase.instance.client.auth.currentSession != null) {
+    if (authState.isAuthenticated &&
+        Supabase.instance.client.auth.currentSession != null) {
       return SupabaseNotificationRepository();
     }
   } catch (_) {}
   return _mockNotificationRepo;
+});
+
+/// Stream notifikasi real-time untuk menyegarkan lencana & daftar otomatis
+final notificationsRealtimeProvider =
+    StreamProvider.autoDispose<List<AppNotification>>((ref) {
+  final repo = ref.watch(notificationRepositoryProvider);
+  return repo.watchNotifications().map((items) {
+    ref.invalidate(notificationsProvider);
+    return items;
+  });
 });
 
 /// Provider layanan notifikasi (lokal & sinkronisasi)

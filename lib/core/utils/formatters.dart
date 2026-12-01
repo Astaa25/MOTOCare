@@ -1,4 +1,30 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+
+/// TextInputFormatter untuk mengubah seluruh huruf ketikan ke huruf kapital (uppercase)
+/// sambil mempertahankan angka, spasi, dan posisi kursor dengan presisi.
+class UpperCaseTextInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final String upperText = newValue.text.toUpperCase();
+    final int maxLen = upperText.length;
+    final int baseOffset = newValue.selection.baseOffset.clamp(0, maxLen);
+    final int extentOffset = newValue.selection.extentOffset.clamp(0, maxLen);
+    return TextEditingValue(
+      text: upperText,
+      selection: TextSelection(
+        baseOffset: baseOffset,
+        extentOffset: extentOffset,
+        affinity: newValue.selection.affinity,
+        isDirectional: newValue.selection.isDirectional,
+      ),
+      composing: TextRange.empty,
+    );
+  }
+}
 
 /// Formatter tampilan data MotoCare sesuai PRD M1 (Rupiah, Tanggal id_ID, Kilometer)
 abstract class AppFormatters {

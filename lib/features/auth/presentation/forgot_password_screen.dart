@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -55,89 +55,94 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/login'),
         title: const Text('Lupa Kata Sandi'),
       ),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
-          child: _emailSent
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Container(
-                        width: 72,
-                        height: 72,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFE8F5E9),
-                          shape: BoxShape.circle,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: _emailSent
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFE8F5E9),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.mark_email_read_rounded,
+                            color: AppColors.success,
+                            size: 38,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.mark_email_read_rounded,
-                          color: AppColors.success,
-                          size: 38,
+                        const SizedBox(height: 20),
+                        Text(
+                          'Periksa Email Anda',
+                          style: Theme.of(context).textTheme.titleLarge,
+                          textAlign: TextAlign.center,
                         ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Jika email ${_emailController.text} terdaftar di MotoCare, instruksi penyetelan ulang kata sandi telah kami kirimkan.',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 28),
+                        PrimaryButton(
+                          label: 'Kembali ke Halaman Masuk',
+                          onPressed: () =>
+                              safeNavigateBack(context, fallbackRoute: '/login'),
+                        ),
+                      ],
+                    )
+                  : Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Text(
+                            'Atur Ulang Kata Sandi',
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Masukkan alamat email yang terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi akun Anda.',
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                          ),
+                          const SizedBox(height: 24),
+                          AppTextField(
+                            key: const Key('forgot_password_email_field'),
+                            controller: _emailController,
+                            label: 'Alamat Email',
+                            hint: 'nama@domain.com',
+                            keyboardType: TextInputType.emailAddress,
+                            prefixIcon: Icons.email_outlined,
+                            validator: AppValidators.validateEmail,
+                          ),
+                          const SizedBox(height: 24),
+                          PrimaryButton(
+                            key: const Key('forgot_password_submit_button'),
+                            label: 'Kirim Tautan Pemulihan',
+                            isLoading: authState.isLoading,
+                            onPressed: _handleReset,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 20),
-                      Text(
-                        'Periksa Email Anda',
-                        style: Theme.of(context).textTheme.titleLarge,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Jika email ${_emailController.text} terdaftar di MotoCare, instruksi penyetelan ulang kata sandi telah kami kirimkan.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 28),
-                      PrimaryButton(
-                        label: 'Kembali ke Halaman Masuk',
-                        onPressed: () => context.pop(),
-                      ),
-                    ],
-                  ),
-                )
-              : Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Text(
-                        'Atur Ulang Kata Sandi',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Masukkan alamat email yang terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi akun Anda.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                      ),
-                      const SizedBox(height: 24),
-                      AppTextField(
-                        key: const Key('forgot_password_email_field'),
-                        controller: _emailController,
-                        label: 'Alamat Email',
-                        hint: 'nama@domain.com',
-                        keyboardType: TextInputType.emailAddress,
-                        prefixIcon: Icons.email_outlined,
-                        validator: AppValidators.validateEmail,
-                      ),
-                      const SizedBox(height: 24),
-                      PrimaryButton(
-                        key: const Key('forgot_password_submit_button'),
-                        label: 'Kirim Tautan Pemulihan',
-                        isLoading: authState.isLoading,
-                        onPressed: _handleReset,
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+            ),
+          ),
         ),
       ),
     );

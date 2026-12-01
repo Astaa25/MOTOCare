@@ -6,7 +6,7 @@ abstract class MotorcycleRepository {
   /// Mengambil daftar seluruh sepeda motor milik pengguna
   Future<Result<List<Motorcycle>>> getMotorcycles({required String userId});
 
-  /// Mengambil sepeda motor aktif/utama milik pengguna (MVP: motor pertama yang terdaftar)
+  /// Mengambil sepeda motor aktif/utama milik pengguna berdasarkan flag `is_active`
   Future<Result<Motorcycle?>> getActiveMotorcycle({required String userId});
 
   /// Mengambil rincian sepeda motor berdasarkan ID
@@ -26,6 +26,13 @@ abstract class MotorcycleRepository {
     String? transmission,
     String? fuelType,
     String? photoUrl,
+    bool setAsActive = false,
+  });
+
+  /// Menetapkan satu sepeda motor sebagai motor utama/aktif milik pengguna
+  Future<Result<Motorcycle>> setActiveMotorcycle({
+    required String userId,
+    required String motorcycleId,
   });
 
   /// Memperbarui informasi umum sepeda motor (merek, model, tahun, plat)

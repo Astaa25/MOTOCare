@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/env.dart';
-import '../../notifications/presentation/notifications_providers.dart';
 import '../data/demo_mechanic_simulator.dart';
 import '../data/mock_help_request_repository.dart';
 import '../data/supabase_help_request_repository.dart';
@@ -43,6 +42,29 @@ final helpRequestDetailProvider =
     FutureProvider.autoDispose.family<ServiceRequest?, String>((ref, id) async {
   final repo = ref.watch(helpRequestRepositoryProvider);
   return repo.getRequestById(id);
+});
+
+/// Stream provider realtime perubahan status permintaan
+final helpRequestRealtimeProvider =
+    StreamProvider.autoDispose.family<ServiceRequest?, String>((ref, id) {
+  final repo = ref.watch(helpRequestRepositoryProvider);
+  return repo.watchRequest(id);
+});
+
+/// Provider ulasan publik non-PII untuk mekanik (dari view `reviews_public_summary`)
+final mechanicPublicReviewsProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, String>((ref, mechanicId) async {
+  if (mechanicId.isEmpty) return const <Map<String, dynamic>>[];
+  final repo = ref.watch(helpRequestRepositoryProvider);
+  return repo.getPublicReviews(mechanicId: mechanicId, limit: 5);
+});
+
+/// Provider ulasan publik non-PII untuk bengkel (dari view `reviews_public_summary`)
+final workshopPublicReviewsProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, String>((ref, workshopId) async {
+  if (workshopId.isEmpty) return const <Map<String, dynamic>>[];
+  final repo = ref.watch(helpRequestRepositoryProvider);
+  return repo.getPublicReviews(workshopId: workshopId, limit: 10);
 });
 
 /// State untuk aksi permintaan bantuan mekanik
@@ -96,15 +118,8 @@ class HelpRequestActionNotifier extends StateNotifier<HelpRequestActionState> {
         _idempotentCache[request.idempotencyKey!] = created;
       }
 
-      // Jika dalam mode mock, jadwalkan simulasi mekanik otomatis
-      if (AppEnv.useMock) {
-        final notifRepo = _ref.read(notificationRepositoryProvider);
-        _ref.read(demoMechanicSimulatorProvider).scheduleAutoAdvance(
-              requestId: created.id,
-              repository: _repo,
-              notificationRepository: notifRepo,
-            );
-      }
+      // Pesanan tidak boleh diterima/dimajukan otomatis di belakang layar.
+      // Perubahan status hanya terjadi lewat tindakan nyata mekanik terverifikasi.
 
       state = state.copyWith(
         isLoading: false,
@@ -151,6 +166,8 @@ class HelpRequestActionNotifier extends StateNotifier<HelpRequestActionState> {
     String requestId,
     RequestStatus nextStatus, {
     Mechanic? assignedMechanic,
+    double? estimatedCost,
+    String? rejectionReason,
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
 
@@ -159,6 +176,8 @@ class HelpRequestActionNotifier extends StateNotifier<HelpRequestActionState> {
         requestId,
         nextStatus,
         assignedMechanic: assignedMechanic,
+        estimatedCost: estimatedCost,
+        rejectionReason: rejectionReason,
       );
       state = state.copyWith(isLoading: false);
 

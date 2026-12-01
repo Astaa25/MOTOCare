@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/app_text_field.dart';
@@ -46,6 +49,7 @@ class _AddEditMotorcycleScreenState
   String? _customPhotoUrl;
 
   bool _isLoading = false;
+  bool _setAsActive = false;
   String? _errorMessage;
   Motorcycle? _existingMotorcycle;
 
@@ -54,6 +58,7 @@ class _AddEditMotorcycleScreenState
     super.initState();
     _brandController.addListener(_onModelTyping);
     _modelController.addListener(_onModelTyping);
+    _colorController.addListener(_onModelTyping);
     if (widget.isEditing) {
       _loadExistingData();
     }
@@ -130,6 +135,7 @@ class _AddEditMotorcycleScreenState
   void dispose() {
     _brandController.removeListener(_onModelTyping);
     _modelController.removeListener(_onModelTyping);
+    _colorController.removeListener(_onModelTyping);
     _brandController.dispose();
     _modelController.dispose();
     _yearController.dispose();
@@ -218,6 +224,7 @@ class _AddEditMotorcycleScreenState
             transmission: _selectedTransmission,
             fuelType: _selectedFuelType,
             photoUrl: resolvedPhoto,
+            setAsActive: _setAsActive,
           );
 
       if (!mounted) return;
@@ -249,7 +256,10 @@ class _AddEditMotorcycleScreenState
       final isMech = user.isMechanic;
       return Scaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Akses Dibatasi')),
+        appBar: AppBar(
+          leading: const AppBarBackButton(fallbackRoute: '/motors'),
+          title: const Text('Akses Dibatasi'),
+        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24.0),
@@ -306,6 +316,7 @@ class _AddEditMotorcycleScreenState
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/motors'),
         title: Text(title),
       ),
       body: AppBackground(
@@ -340,6 +351,8 @@ class _AddEditMotorcycleScreenState
                           child: MotorcycleImage(
                             brand: previewBrand.isEmpty ? 'Yamaha' : previewBrand,
                             model: previewModel.isEmpty ? 'NMAX 155' : previewModel,
+                            color: previewColor,
+                            category: _selectedCategory,
                             photoUrl: _customPhotoUrl ?? matchedSpec.assetPath,
                             fit: BoxFit.contain,
                             borderRadius: BorderRadius.circular(12),
@@ -530,96 +543,112 @@ class _AddEditMotorcycleScreenState
                   ),
                   const SizedBox(height: 14),
 
-                  // Kategori & Kapasitas Mesin (CC)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        flex: 3,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _selectedCategory,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Kategori',
-                            prefixIcon: Icon(Icons.category_outlined),
-                          ),
-                          items: MotorcycleCatalog.categories
-                              .map((cat) => DropdownMenuItem<String>(
-                                    value: cat,
-                                    child: Text(cat, overflow: TextOverflow.ellipsis),
-                                  ))
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _selectedCategory = val);
-                            }
-                          },
+                  // Kategori, Kapasitas Mesin (CC), Transmisi & BBM (responsif bertumpuk saat sempit)
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final bool compact = constraints.maxWidth < 380;
+                      final categoryField = DropdownButtonFormField<String>(
+                        initialValue: _selectedCategory,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Kategori',
+                          prefixIcon: Icon(Icons.category_outlined),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
-                        child: AppTextField(
-                          key: const Key('motorcycle_cc_field'),
-                          controller: _ccController,
-                          label: 'Mesin (CC)',
-                          hint: '155',
-                          prefixIcon: Icons.bolt_rounded,
-                          keyboardType: TextInputType.number,
+                        items: MotorcycleCatalog.categories
+                            .map((cat) => DropdownMenuItem<String>(
+                                  value: cat,
+                                  child: Text(cat, overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _selectedCategory = val);
+                          }
+                        },
+                      );
+                      final ccField = AppTextField(
+                        key: const Key('motorcycle_cc_field'),
+                        controller: _ccController,
+                        label: 'Mesin (CC)',
+                        hint: '155',
+                        prefixIcon: Icons.bolt_rounded,
+                        keyboardType: TextInputType.number,
+                      );
+                      final transmissionField = DropdownButtonFormField<String>(
+                        initialValue: _selectedTransmission,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Transmisi',
+                          prefixIcon: Icon(Icons.settings_outlined),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
+                        items: MotorcycleCatalog.transmissions
+                            .map((t) => DropdownMenuItem<String>(
+                                  value: t,
+                                  child: Text(t, overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _selectedTransmission = val);
+                          }
+                        },
+                      );
+                      final fuelField = DropdownButtonFormField<String>(
+                        initialValue: _selectedFuelType,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Rekomendasi BBM',
+                          prefixIcon: Icon(Icons.local_gas_station_outlined),
+                        ),
+                        items: MotorcycleCatalog.fuelTypes
+                            .map((f) => DropdownMenuItem<String>(
+                                  value: f,
+                                  child: Text(f, overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _selectedFuelType = val);
+                          }
+                        },
+                      );
 
-                  // Transmisi & BBM
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _selectedTransmission,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Transmisi',
-                            prefixIcon: Icon(Icons.settings_outlined),
+                      if (compact) {
+                        return Column(
+                          children: <Widget>[
+                            categoryField,
+                            const SizedBox(height: 14),
+                            ccField,
+                            const SizedBox(height: 14),
+                            transmissionField,
+                            const SizedBox(height: 14),
+                            fuelField,
+                          ],
+                        );
+                      }
+
+                      return Column(
+                        children: <Widget>[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(flex: 3, child: categoryField),
+                              const SizedBox(width: 12),
+                              Expanded(flex: 2, child: ccField),
+                            ],
                           ),
-                          items: MotorcycleCatalog.transmissions
-                              .map((t) => DropdownMenuItem<String>(
-                                    value: t,
-                                    child: Text(t, overflow: TextOverflow.ellipsis),
-                                  ))
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _selectedTransmission = val);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _selectedFuelType,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Rekomendasi BBM',
-                            prefixIcon: Icon(Icons.local_gas_station_outlined),
+                          const SizedBox(height: 14),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(child: transmissionField),
+                              const SizedBox(width: 12),
+                              Expanded(child: fuelField),
+                            ],
                           ),
-                          items: MotorcycleCatalog.fuelTypes
-                              .map((f) => DropdownMenuItem<String>(
-                                    value: f,
-                                    child: Text(f, overflow: TextOverflow.ellipsis),
-                                  ))
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _selectedFuelType = val);
-                            }
-                          },
-                        ),
-                      ),
-                    ],
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 14),
 
@@ -634,13 +663,19 @@ class _AddEditMotorcycleScreenState
                   ),
                   const SizedBox(height: 14),
 
-                  // Plat Nomor (Opsional)
+                  // Plat Nomor (Opsional — Otomatis huruf kapital saat mengetik)
                   AppTextField(
+                    key: const Key('motorcycle_plate_field'),
                     controller: _plateController,
                     label: 'Nomor Polisi / Plat (Opsional)',
                     hint: 'Contoh: BL 1234 AB',
+                    helperText: 'Otomatis huruf kapital (contoh: BK 1234 AB)',
                     prefixIcon: Icons.pin_rounded,
                     textCapitalization: TextCapitalization.characters,
+                    inputFormatters: <TextInputFormatter>[
+                      UpperCaseTextInputFormatter(),
+                      LengthLimitingTextInputFormatter(12),
+                    ],
                     validator: AppValidators.validateLicensePlate,
                   ),
                   const SizedBox(height: 14),
@@ -661,6 +696,47 @@ class _AddEditMotorcycleScreenState
                         return null;
                       },
                     ),
+                    if (ref
+                            .watch(motorcyclesProvider)
+                            .valueOrNull
+                            ?.isNotEmpty ??
+                        false) ...<Widget>[
+                      const SizedBox(height: 12),
+                      Material(
+                        color: AppColors.surfaceBright,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: const BorderSide(color: AppColors.border),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: SwitchListTile(
+                          key: const Key('set_active_on_create_switch'),
+                          value: _setAsActive,
+                          activeThumbColor: AppColors.emerald,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          title: const Text(
+                            'Jadikan motor utama (aktif)',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Biarkan nonaktif jika ingin tetap memakai motor aktif sebelumnya.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          onChanged: (val) =>
+                              setState(() => _setAsActive = val),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                   ] else
                     const SizedBox(height: 8),

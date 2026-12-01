@@ -73,8 +73,8 @@ void main() {
       expect(find.byKey(const Key('live_tracking_eta_display')), findsOneWidget);
       expect(find.byKey(const Key('live_tracking_distance_display')), findsOneWidget);
 
-      // 4. Identitas Montir & Plat Motor
-      expect(find.text('Bang Rudi Pratama'), findsOneWidget);
+      // 4. Identitas Montir & Plat Motor (tampil di marker peta & kartu profil mekanik)
+      expect(find.text('Bang Rudi Pratama'), findsNWidgets(2));
       expect(find.text('Bengkel Resmi Samudera Motor'), findsOneWidget);
       expect(find.text('BL 4821 KAA'), findsOneWidget);
 

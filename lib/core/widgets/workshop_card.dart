@@ -135,11 +135,15 @@ class WorkshopCard extends StatelessWidget {
                     color: AppColors.textSecondary,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    openingHours!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
+                  Expanded(
+                    child: Text(
+                      openingHours!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -157,12 +161,16 @@ class WorkshopCard extends StatelessWidget {
                     color: AppColors.primary,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Sekitar ${distanceKm!.toStringAsFixed(1)} km dari Anda',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.primaryText,
+                  Expanded(
+                    child: Text(
+                      'Jarak lurus (garis peta): ~${distanceKm!.toStringAsFixed(1)} km',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.primaryText,
+                      ),
                     ),
                   ),
                 ],
@@ -205,14 +213,26 @@ class WorkshopCard extends StatelessWidget {
                 children: <Widget>[
                   if (onOpenMap != null)
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: OutlinedButton(
                         onPressed: onOpenMap,
-                        icon: const Icon(Icons.map_outlined, size: 15),
-                        label: const Text('Buka di Peta'),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 36),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                           textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Icon(Icons.map_outlined, size: 15),
+                            SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Buka di Peta',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -220,16 +240,28 @@ class WorkshopCard extends StatelessWidget {
                     const SizedBox(width: 8),
                   if (onRequestHelp != null)
                     Expanded(
-                      child: ElevatedButton.icon(
+                      child: ElevatedButton(
                         onPressed: onRequestHelp,
-                        icon: const Icon(Icons.sos_rounded, size: 15),
-                        label: const Text('Minta Bantuan'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
                           foregroundColor: AppColors.onPrimary,
                           minimumSize: const Size(0, 36),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                           textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Icon(Icons.sos_rounded, size: 15),
+                            SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Minta Bantuan',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

@@ -130,6 +130,8 @@ class MockHelpRequestRepository implements HelpRequestRepository {
     String requestId,
     RequestStatus nextStatus, {
     Mechanic? assignedMechanic,
+    double? estimatedCost,
+    String? rejectionReason,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
@@ -161,11 +163,42 @@ class MockHelpRequestRepository implements HelpRequestRepository {
       completedAt: completedAt,
       mechanicId: assignedMechanic?.id ?? current.mechanicId,
       mechanic: assignedMechanic ?? current.mechanic,
+      estimatedCost: estimatedCost ?? current.estimatedCost,
     );
 
     _requests[index] = updated;
     _notify();
     return updated;
+  }
+
+  @override
+  Future<void> submitReview({
+    required String requestId,
+    required int rating,
+    required String comment,
+    String? mechanicId,
+    String? workshopId,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+
+  @override
+  Future<List<ServiceRequest>> getMechanicHistory(String mechanicId) async {
+    return _requests
+        .where(
+          (r) =>
+              r.mechanicId == mechanicId && r.status == RequestStatus.completed,
+        )
+        .toList();
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getPublicReviews({
+    String? mechanicId,
+    String? workshopId,
+    int limit = 10,
+  }) async {
+    return const <Map<String, dynamic>>[];
   }
 
   @override

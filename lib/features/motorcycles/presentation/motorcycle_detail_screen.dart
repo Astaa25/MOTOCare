@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/error_state.dart';
@@ -30,6 +31,7 @@ class MotorcycleDetailScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/motors'),
         title: const Text('Detail Sepeda Motor'),
         actions: <Widget>[
           IconButton(
@@ -94,6 +96,8 @@ class MotorcycleDetailScreen extends ConsumerWidget {
                                   child: MotorcycleImage(
                                     brand: motor.brand,
                                     model: motor.model,
+                                    color: motor.resolvedColor,
+                                    category: motor.resolvedCategory,
                                     photoUrl: motor.resolvedPhotoPath,
                                     fit: BoxFit.contain,
                                     borderRadius: BorderRadius.circular(12),
@@ -104,55 +108,104 @@ class MotorcycleDetailScreen extends ConsumerWidget {
                             Positioned(
                               top: 10,
                               left: 12,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.92),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: AppColors.border),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Container(
-                                      width: 9,
-                                      height: 9,
-                                      decoration: BoxDecoration(
-                                        color: MotorcycleCatalog.resolveSwatchColor(motor.resolvedColor),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: AppColors.charcoalGreen, width: 0.8),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      motor.resolvedColor,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.deepTeal,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              top: 10,
                               right: 12,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: AppColors.deepTeal,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '${motor.resolvedEngineCc} cc',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: <Widget>[
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.92),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(color: AppColors.border),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          Container(
+                                            width: 9,
+                                            height: 9,
+                                            decoration: BoxDecoration(
+                                              color: MotorcycleCatalog.resolveSwatchColor(motor.resolvedColor),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(color: AppColors.charcoalGreen, width: 0.8),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              motor.resolvedColor,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.deepTeal,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: 8),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      if (motor.isActive) ...<Widget>[
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.emerald,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              Icon(
+                                                Icons.check_circle_rounded,
+                                                size: 12,
+                                                color: Colors.white,
+                                              ),
+                                              SizedBox(width: 4),
+                                              Text(
+                                                'Aktif',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.deepTeal,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          '${motor.resolvedEngineCc} cc',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -363,6 +416,32 @@ class MotorcycleDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
 
                 // Tombol Aksi Pengaturan Motor
+                if (!motor.isActive) ...<Widget>[
+                  PrimaryButton(
+                    key: const Key('set_active_motorcycle_button'),
+                    label: 'Jadikan Motor Aktif',
+                    icon: Icons.check_circle_outline_rounded,
+                    onPressed: () async {
+                      final result = await ref
+                          .read(motorcyclesProvider.notifier)
+                          .setActiveMotorcycle(motor.id);
+                      ref.invalidate(motorcycleDetailProvider(motor.id));
+                      if (context.mounted) {
+                        result.when(
+                          onSuccess: (_) => AppToast.showSuccess(
+                            context,
+                            '${motor.name} kini menjadi Motor Utama Aktif.',
+                          ),
+                          onFailure: (err) => AppToast.showError(
+                            context,
+                            err.message,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 SecondaryButton(
                   key: const Key('edit_motor_button'),
                   label: 'Ubah Informasi Motor',

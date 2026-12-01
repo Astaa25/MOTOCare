@@ -26,7 +26,8 @@ class SupabaseNotificationRepository implements NotificationRepository {
           .from('notifications')
           .select()
           .eq('user_id', user.id)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(60);
 
       final List<AppNotification> list = (response as List<dynamic>)
           .map((json) => AppNotification.fromJson(json as Map<String, dynamic>))

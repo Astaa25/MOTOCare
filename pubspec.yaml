@@ -32,6 +32,8 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
 
   flutter_riverpod: ^2.5.1
   go_router: ^14.2.0
@@ -59,7 +61,6 @@ flutter:
   assets:
     - assets/fonts/
     - assets/images/
-    - assets/images/motorcycles/
 
   fonts:
     - family: PlusJakartaSans

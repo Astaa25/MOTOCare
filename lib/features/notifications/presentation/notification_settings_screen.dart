@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/env.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/primary_button.dart';
 
@@ -63,6 +64,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/profile'),
         title: const Text(
           'Notifikasi',
           style: TextStyle(
@@ -178,7 +180,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
                         backgroundColor: AppColors.deepTeal,
                       ),
                     );
-                    Navigator.of(context).maybePop();
+                    safeNavigateBack(context, fallbackRoute: '/profile');
                   },
                 ),
               ),

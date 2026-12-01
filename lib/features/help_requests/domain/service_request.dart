@@ -47,6 +47,9 @@ class ServiceRequest {
   final DateTime expiresAt;
   final bool isDemo;
   final String? idempotencyKey;
+  final List<String> rejectedMechanicIds;
+  final double? estimatedCost;
+  final double? finalCost;
 
   const ServiceRequest({
     required this.id,
@@ -60,7 +63,7 @@ class ServiceRequest {
     this.latitude,
     this.longitude,
     required this.addressText,
-    this.cityRegency = 'Kota Lhokseumawe',
+    this.cityRegency = '',
     this.landmark,
     required this.contactPhone,
     this.status = RequestStatus.pending,
@@ -70,6 +73,9 @@ class ServiceRequest {
     required this.expiresAt,
     this.isDemo = false,
     this.idempotencyKey,
+    this.rejectedMechanicIds = const <String>[],
+    this.estimatedCost,
+    this.finalCost,
   });
 
   /// Permintaan kedaluwarsa bila masih pending dan telah melewati batas expiresAt
@@ -120,6 +126,12 @@ class ServiceRequest {
           : DateTime.now().add(const Duration(minutes: 15)),
       isDemo: (json['is_simulation'] ?? json['is_demo'] ?? false) as bool,
       idempotencyKey: json['idempotency_key'] as String?,
+      rejectedMechanicIds: (json['rejected_mechanic_ids'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+      estimatedCost: (json['estimated_cost'] as num?)?.toDouble(),
+      finalCost: (json['final_cost'] as num?)?.toDouble(),
     );
   }
 
@@ -146,6 +158,9 @@ class ServiceRequest {
       'expires_at': expiresAt.toIso8601String(),
       'is_demo': isDemo,
       if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
+      'rejected_mechanic_ids': rejectedMechanicIds,
+      if (estimatedCost != null) 'estimated_cost': estimatedCost,
+      if (finalCost != null) 'final_cost': finalCost,
     };
   }
 
@@ -171,6 +186,9 @@ class ServiceRequest {
     DateTime? expiresAt,
     bool? isDemo,
     String? idempotencyKey,
+    List<String>? rejectedMechanicIds,
+    double? estimatedCost,
+    double? finalCost,
   }) {
     return ServiceRequest(
       id: id ?? this.id,
@@ -194,6 +212,9 @@ class ServiceRequest {
       expiresAt: expiresAt ?? this.expiresAt,
       isDemo: isDemo ?? this.isDemo,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      rejectedMechanicIds: rejectedMechanicIds ?? this.rejectedMechanicIds,
+      estimatedCost: estimatedCost ?? this.estimatedCost,
+      finalCost: finalCost ?? this.finalCost,
     );
   }
 }

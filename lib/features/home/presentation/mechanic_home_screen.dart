@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/env.dart';
 import '../../../core/services/live_tracking_service.dart';
@@ -11,12 +12,15 @@ import '../../../core/widgets/animated_effects.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/motocare_osm_map.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/route_navigation_helpers.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../auth/presentation/auth_state_provider.dart';
 import '../../help_requests/domain/request_status.dart';
 import '../../help_requests/domain/service_request.dart';
 import '../../help_requests/presentation/widgets/mini_map_picker_preview.dart';
+import 'mechanic_dispatch_provider.dart';
 
 /// Provider status ketersediaan mekanik (Online / Siaga vs Offline / Istirahat)
 final mechanicIsOnlineProvider = StateProvider<bool>((ref) => true);
@@ -30,36 +34,21 @@ class MechanicHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
-  // Simulasi order darurat aktif yang ditugaskan ke mekanik ini
-  ServiceRequest? _activeOrder;
   bool _isSharingGps = true;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadSampleOrder();
-  }
+  bool get _isLiveSupabase =>
+      AppEnv.isSupabaseConfigured &&
+      !AppEnv.useMock &&
+      !WidgetsBinding.instance
+          .toString()
+          .contains('TestWidgetsFlutterBinding');
 
-  void _loadSampleOrder() {
-    _activeOrder = ServiceRequest(
-      id: 'req-live-demo-01',
-      userId: 'user-001',
-      motorcycleId: 'motor-001',
-      motorcycleName: 'Honda Vario 160 (2023)',
-      issueCategory: 'Mesin Mogok',
-      issueDescription:
-          'Motor tiba-tiba mati mendadak saat melintas di dekat Simpang Elak. Tidak bisa distarter elektrik maupun engkol.',
-      latitude: 5.1782,
-      longitude: 97.1390,
-      addressText: 'Jl. Merdeka Barat No. 45, Simpang Elak, Banda Sakti, Kota Lhokseumawe',
-      cityRegency: 'Kota Lhokseumawe',
-      landmark: 'Dekat Tugu Simpang Elak, samping toko kelontong',
-      contactPhone: '081269112233',
-      status: RequestStatus.pending,
-      createdAt: DateTime.now().subtract(const Duration(minutes: 3)),
-      expiresAt: DateTime.now().add(const Duration(minutes: 12)),
-      isDemo: true,
-    );
+  String _cleanError(Object error) {
+    return error
+        .toString()
+        .replaceFirst('ValidationException: ', '')
+        .replaceFirst('ServerException: ', '')
+        .replaceFirst('Exception: ', '');
   }
 
   Future<void> _handleAccept() async {
@@ -89,7 +78,9 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                 prefixText: 'Rp ',
                 filled: true,
                 fillColor: AppColors.surface,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ],
@@ -111,99 +102,114 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
       ),
     );
 
-    if (confirmed == true && mounted && _activeOrder != null) {
-      setState(() {
-        _activeOrder = _activeOrder!.copyWith(status: RequestStatus.accepted);
-      });
-      HapticFeedback.heavyImpact();
-      AppToast.showSuccess(context, 'Panggilan diterima! Bersiaplah menuju lokasi pengendara.');
+    if (confirmed == true && mounted) {
+      final parsedCost = double.tryParse(
+        costController.text.replaceAll(RegExp(r'[^0-9.]'), ''),
+      );
+      try {
+        await ref
+            .read(mechanicDispatchProvider.notifier)
+            .acceptOrder(estimatedCost: parsedCost);
+        if (!mounted) return;
+        HapticFeedback.heavyImpact();
+        AppToast.showSuccess(
+          context,
+          'Panggilan diterima! Peta rute ke lokasi pelanggan sudah aktif.',
+        );
+      } catch (e) {
+        if (!mounted) return;
+        AppToast.showError(context, _cleanError(e));
+        await ref.read(mechanicDispatchProvider.notifier).fetchLiveOrders();
+      }
     }
   }
 
-  void _handleReject() {
-    setState(() {
-      _activeOrder = null;
-    });
-    AppToast.showError(context, 'Panggilan ditolak. Permintaan akan dialihkan ke mekanik lain.');
-  }
-
-  void _advanceToOtw() {
-    setState(() {
-      _activeOrder = _activeOrder!.copyWith(status: RequestStatus.onTheWay);
-    });
-    HapticFeedback.mediumImpact();
-    AppToast.showSuccess(context, 'Status: Sedang dalam perjalanan ke titik penjemputan.');
-  }
-
-  void _advanceToWork() {
-    setState(() {
-      _activeOrder = _activeOrder!.copyWith(status: RequestStatus.inProgress);
-    });
-    HapticFeedback.mediumImpact();
-    AppToast.showSuccess(context, 'Status: Tiba di lokasi & mulai memeriksa kendaraan.');
-  }
-
-  void _completeOrder() {
-    setState(() {
-      _activeOrder = _activeOrder!.copyWith(status: RequestStatus.completed);
-    });
-    HapticFeedback.heavyImpact();
-    SuccessDialog.show(
-      context,
-      title: 'Pekerjaan Selesai! 👏',
-      message: 'Layanan servis darurat telah berhasil diselesaikan. Catatan telah masuk ke riwayat servis.',
-      buttonLabel: 'Selesai & Siap Terima Order Lain',
-    );
-  }
-
-  Future<void> _openMaps(double? lat, double? lon, String address) async {
-    if (lat != null && lon != null) {
-      final Uri navUri = Uri.parse('google.navigation:q=$lat,$lon');
-      final Uri geoUri = Uri.parse('geo:$lat,$lon?q=$lat,$lon');
-      final Uri webUri =
-          Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lon');
-      try {
-        if (await canLaunchUrl(navUri)) {
-          final bool launched =
-              await launchUrl(navUri, mode: LaunchMode.externalApplication);
-          if (launched) return;
-        } else if (await canLaunchUrl(geoUri)) {
-          final bool launched =
-              await launchUrl(geoUri, mode: LaunchMode.externalApplication);
-          if (launched) return;
-        } else if (await canLaunchUrl(webUri)) {
-          final bool launched =
-              await launchUrl(webUri, mode: LaunchMode.externalApplication);
-          if (launched) return;
-        }
-      } catch (_) {}
-    } else {
-      final String clean = Uri.encodeComponent('$address, Lhokseumawe');
-      final Uri webUri =
-          Uri.parse('https://www.google.com/maps/search/?api=1&query=$clean');
-      try {
-        if (await canLaunchUrl(webUri)) {
-          final bool launched =
-              await launchUrl(webUri, mode: LaunchMode.externalApplication);
-          if (launched) return;
-        }
-      } catch (_) {}
+  Future<void> _handleReject() async {
+    try {
+      await ref.read(mechanicDispatchProvider.notifier).rejectOrder();
+      if (mounted) {
+        AppToast.showInfo(
+          context,
+          'Panggilan ditolak. Permintaan tetap tersedia untuk mekanik lain.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.showError(context, _cleanError(e));
+      }
     }
+  }
 
-    await Clipboard.setData(ClipboardData(text: address));
-    if (mounted) {
-      AppToast.showSuccess(context, 'Alamat disalin ke papan klip: $address');
+  Future<void> _advanceToOtw() async {
+    try {
+      await ref.read(mechanicDispatchProvider.notifier).advanceToOtw();
+      if (mounted) {
+        HapticFeedback.mediumImpact();
+        AppToast.showSuccess(
+          context,
+          'Status: Sedang dalam perjalanan ke titik penjemputan.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.showError(context, _cleanError(e));
+      }
+    }
+  }
+
+  Future<void> _advanceToWork() async {
+    try {
+      await ref.read(mechanicDispatchProvider.notifier).advanceToWork();
+      if (mounted) {
+        HapticFeedback.mediumImpact();
+        AppToast.showSuccess(
+          context,
+          'Status: Tiba di lokasi & mulai memeriksa kendaraan.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.showError(context, _cleanError(e));
+      }
+    }
+  }
+
+  Future<void> _completeOrder() async {
+    try {
+      await ref.read(mechanicDispatchProvider.notifier).completeOrder();
+      if (mounted) {
+        HapticFeedback.heavyImpact();
+        SuccessDialog.show(
+          context,
+          title: 'Pekerjaan Selesai! 👏',
+          message:
+              'Layanan servis darurat telah berhasil diselesaikan. Catatan telah masuk ke riwayat servis.',
+          buttonLabel: 'Selesai & Siap Terima Order Lain',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.showError(context, _cleanError(e));
+      }
     }
   }
 
   Future<void> _callCustomer(String phone) async {
+    if (phone.trim().isEmpty) {
+      if (mounted) {
+        AppToast.showInfo(context, 'Nomor kontak pelanggan belum tersedia.');
+      }
+      return;
+    }
     final uri = Uri.parse('tel:$phone');
     try {
       await launchUrl(uri);
     } catch (_) {
       if (mounted) {
-        Clipboard.setData(ClipboardData(text: phone));
-        AppToast.showSuccess(context, 'Nomor pelanggan disalin: $phone');
+        await Clipboard.setData(ClipboardData(text: phone));
+        if (mounted) {
+          AppToast.showSuccess(context, 'Nomor pelanggan disalin: $phone');
+        }
       }
     }
   }
@@ -211,9 +217,13 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
-    final isOnline = ref.watch(mechanicIsOnlineProvider);
+    final dispatchState = ref.watch(mechanicDispatchProvider);
+    final bool isOnline = _isLiveSupabase
+        ? dispatchState.isAvailable
+        : ref.watch(mechanicIsOnlineProvider);
+    final activeOrder = dispatchState.activeOrder;
 
-    final displayName = user?.fullName ?? 'Budi Santoso';
+    final displayName = user?.fullName ?? 'Mekanik Mitra MotoCare';
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -259,185 +269,341 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
       ),
       body: AppBackground(
         child: SafeArea(
-          child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          children: <Widget>[
-            // Banner Saklar Status Ketersediaan (Online / Siaga vs Offline)
-            AnimatedEntrance(
-              index: 0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: isOnline ? const Color(0xFFE8F7EE) : const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isOnline ? AppColors.emerald : AppColors.border,
-                    width: 1.2,
-                  ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    LivePulsingDot(
-                      color: isOnline ? AppColors.emerald : Colors.grey,
-                      size: 12,
+          child: RefreshIndicator(
+            onRefresh: () =>
+                ref.read(mechanicDispatchProvider.notifier).fetchLiveOrders(),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              children: <Widget>[
+                // Banner Saklar Status Ketersediaan (Online / Siaga vs Offline)
+                AnimatedEntrance(
+                  index: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            isOnline ? 'STATUS: SIAGA (ONLINE)' : 'STATUS: ISTIRAHAT (OFFLINE)',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: isOnline ? AppColors.emerald : AppColors.textSecondary,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            isOnline
-                                ? 'Anda siap menerima panggilan darurat terdekat'
-                                : 'Aktifkan untuk mulai menerima order panggilan',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
+                    decoration: BoxDecoration(
+                      color: isOnline
+                          ? const Color(0xFFE8F7EE)
+                          : const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isOnline ? AppColors.emerald : AppColors.border,
+                        width: 1.2,
                       ),
                     ),
-                    Switch(
-                      value: isOnline,
-                      activeThumbColor: AppColors.emerald,
-                      onChanged: (val) {
-                        ref.read(mechanicIsOnlineProvider.notifier).state = val;
-                        HapticFeedback.lightImpact();
-                      },
+                    child: Row(
+                      children: <Widget>[
+                        LivePulsingDot(
+                          color: isOnline ? AppColors.emerald : Colors.grey,
+                          size: 12,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                isOnline
+                                    ? 'STATUS: SIAGA (ONLINE)'
+                                    : 'STATUS: ISTIRAHAT (OFFLINE)',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: isOnline
+                                      ? AppColors.emerald
+                                      : AppColors.textSecondary,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isOnline
+                                    ? 'Anda siap menerima panggilan darurat terdekat'
+                                    : 'Aktifkan untuk mulai menerima order panggilan',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          key: const Key('mechanic_availability_switch'),
+                          value: isOnline,
+                          activeThumbColor: AppColors.emerald,
+                          onChanged: (val) async {
+                            HapticFeedback.lightImpact();
+                            if (_isLiveSupabase) {
+                              final ok = await ref
+                                  .read(mechanicDispatchProvider.notifier)
+                                  .toggleAvailability(val);
+                              if (!ok && context.mounted) {
+                                AppToast.showError(
+                                  context,
+                                  ref.read(mechanicDispatchProvider).errorMessage ??
+                                      'Gagal mengubah status ketersediaan.',
+                                );
+                              }
+                            } else {
+                              ref.read(mechanicIsOnlineProvider.notifier).state =
+                                  val;
+                            }
+                          },
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Kartu Ringkasan Kinerja Harian (3 Metrik)
-            AnimatedEntrance(
-              index: 1,
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _buildMetricCard(
-                      title: 'Order Aktif',
-                      value: _activeOrder != null && _activeOrder!.status != RequestStatus.completed ? '1' : '0',
-                      icon: Icons.emergency_rounded,
-                      color: AppColors.primary,
+                if (_isLiveSupabase && !dispatchState.isVerified) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.warning),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildMetricCard(
-                      title: 'Selesai Hari Ini',
-                      value: '4',
-                      icon: Icons.verified_rounded,
-                      color: AppColors.emerald,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildMetricCard(
-                      title: 'Rating Layanan',
-                      value: '⭐ 4.9',
-                      icon: Icons.star_rounded,
-                      color: const Color(0xFFFFB800),
+                    child: const Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.verified_user_outlined,
+                          color: AppColors.warning,
+                          size: 20,
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Akun mekanik Anda menunggu verifikasi Admin sebelum dapat menerima panggilan pelanggan.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 20),
+                const SizedBox(height: 16),
 
-            // Bagian Panggilan Bantuan Darurat Masuk (Live Dispatching)
-            Row(
-              children: <Widget>[
-                const Expanded(
-                  child: Text(
-                    'Tugas Panggilan Masuk',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
+                // Kartu Ringkasan Kinerja Harian (3 Metrik)
+                AnimatedEntrance(
+                  index: 1,
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _buildMetricCard(
+                          title: 'Order Aktif',
+                          value: activeOrder != null &&
+                                  activeOrder.status != RequestStatus.completed
+                              ? '1'
+                              : '0',
+                          icon: Icons.emergency_rounded,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _buildMetricCard(
+                          title: _isLiveSupabase ? 'Total Selesai' : 'Selesai Hari Ini',
+                          value: _isLiveSupabase
+                              ? '${dispatchState.completedCount}'
+                              : '4',
+                          icon: Icons.verified_rounded,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _buildMetricCard(
+                          title: 'Rating Layanan',
+                          value: _isLiveSupabase
+                              ? (dispatchState.ratingAvg > 0
+                                  ? '⭐ ${dispatchState.ratingAvg.toStringAsFixed(1)}'
+                                  : 'Baru')
+                              : '⭐ 4.9',
+                          icon: Icons.star_rounded,
+                          color: const Color(0xFFFFB800),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                if (_activeOrder == null && AppEnv.showDemoFeatures)
-                  TextButton.icon(
-                    onPressed: () {
-                      setState(() => _loadSampleOrder());
-                      AppToast.showSuccess(context, 'Simulasi panggilan darurat baru masuk!');
-                    },
-                    icon: const Icon(Icons.add_alert_rounded, size: 16),
-                    label: const Text('Simulasi', style: TextStyle(fontSize: 12)),
+                const SizedBox(height: 20),
+
+                // Bagian Panggilan Bantuan Darurat Masuk (Live Dispatching)
+                Row(
+                  children: <Widget>[
+                    const Expanded(
+                      child: Text(
+                        'Tugas Panggilan Masuk',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (_isLiveSupabase)
+                      TextButton.icon(
+                        key: const Key('mechanic_refresh_orders_button'),
+                        onPressed: () => ref
+                            .read(mechanicDispatchProvider.notifier)
+                            .fetchLiveOrders(),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: const Text(
+                          'Segarkan',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      )
+                    else if (activeOrder == null)
+                      TextButton.icon(
+                        key: const Key('mechanic_load_sample_order_button'),
+                        onPressed: () {
+                          ref
+                              .read(mechanicDispatchProvider.notifier)
+                              .loadSampleOrder(nearCurrentLocation: true);
+                          AppToast.showSuccess(
+                            context,
+                            'Contoh panggilan darurat dimuat untuk pengujian peta rute!',
+                          );
+                        },
+                        icon: const Icon(Icons.add_alert_rounded, size: 16),
+                        label: Text(
+                          AppEnv.showDemoFeatures ? 'Simulasi' : 'Uji Rute',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                if (dispatchState.isLoading && activeOrder == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (activeOrder == null)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: EmptyState(
+                      icon: Icons.wifi_tethering_rounded,
+                      title: 'Belum Ada Panggilan Darurat',
+                      message: _isLiveSupabase
+                          ? (isOnline
+                              ? 'Menunggu pesanan nyata dari pengendara di sekitar wilayah layanan.'
+                              : 'Aktifkan status SIAGA di atas agar Anda muncul di antrean panggilan.')
+                          : 'Sistem akan otomatis menampilkan notifikasi saat ada pengendara motor mogok di sekitar wilayah layanan.',
+                      actionLabel: _isLiveSupabase
+                          ? 'Segarkan Antrean'
+                          : 'Uji Peta Rute Panggilan',
+                      onAction: () {
+                        if (_isLiveSupabase) {
+                          ref
+                              .read(mechanicDispatchProvider.notifier)
+                              .fetchLiveOrders();
+                        } else {
+                          ref
+                              .read(mechanicDispatchProvider.notifier)
+                              .loadSampleOrder(nearCurrentLocation: true);
+                        }
+                      },
+                    ),
+                  )
+                else
+                  _buildActiveDispatchCard(activeOrder, dispatchState),
+
+                const SizedBox(height: 24),
+
+                // Riwayat Pengerjaan Servis Terbaru
+                const Text(
+                  'Riwayat Pengerjaan Servis Terakhir',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
                   ),
+                ),
+                const SizedBox(height: 10),
+
+                if (_isLiveSupabase) ...<Widget>[
+                  if (dispatchState.historyJobs.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: const Text(
+                        'Belum ada riwayat pengerjaan selesai untuk akun mekanik ini.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    )
+                  else
+                    ...dispatchState.historyJobs.map((job) {
+                      final costVal = job.finalCost ?? job.estimatedCost ?? 0;
+                      final costFmt = NumberFormat.currency(
+                        locale: 'id_ID',
+                        symbol: 'Rp ',
+                        decimalDigits: 0,
+                      ).format(costVal);
+                      final dateText = DateFormat('d MMM yyyy, HH:mm', 'id_ID')
+                          .format((job.completedAt ?? job.createdAt).toLocal());
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _buildCompletedJobTile(
+                          customerName: job.cityRegency.isNotEmpty
+                              ? '${job.issueCategory} (${job.cityRegency})'
+                              : job.issueCategory,
+                          motor: job.motorcycleName ?? 'Sepeda Motor Pelanggan',
+                          issue: job.cityRegency.isNotEmpty
+                              ? 'Wilayah ${job.cityRegency}'
+                              : 'Penanganan Darurat Selesai',
+                          time: '$dateText WIB',
+                          cost: costVal > 0 ? costFmt : 'Selesai',
+                          rating: 'Selesai',
+                        ),
+                      );
+                    }),
+                ] else ...<Widget>[
+                  _buildCompletedJobTile(
+                    customerName: 'Zulkifli (Banda Sakti)',
+                    motor: 'Yamaha NMAX 155',
+                    issue: 'Ganti Kampas Rem & Cek Radiator',
+                    time: 'Hari ini, 10:15 WIB',
+                    cost: 'Rp 145.000',
+                    rating: '⭐⭐⭐⭐⭐ (5.0)',
+                  ),
+                  const SizedBox(height: 10),
+                  _buildCompletedJobTile(
+                    customerName: 'Muhammad Rizki (Muara Dua)',
+                    motor: 'Honda Beat Street',
+                    issue: 'Tambal Ban Tubeless Darurat',
+                    time: 'Kemarin, 16:40 WIB',
+                    cost: 'Rp 35.000',
+                    rating: '⭐⭐⭐⭐⭐ (5.0)',
+                  ),
+                ],
+                const SizedBox(height: AppTokens.tabContentBottomPadding),
               ],
             ),
-            const SizedBox(height: 10),
-
-            if (_activeOrder == null)
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: const EmptyState(
-                  icon: Icons.wifi_tethering_rounded,
-                  title: 'Belum Ada Panggilan Darurat',
-                  message:
-                      'Sistem akan otomatis membunyikan notifikasi saat ada pengendara motor mogok di sekitar Kota Lhokseumawe & Aceh Utara.',
-                ),
-              )
-            else
-              _buildActiveDispatchCard(_activeOrder!),
-
-            const SizedBox(height: 24),
-
-            // Riwayat Pengerjaan Servis Terbaru
-            const Text(
-              'Riwayat Pengerjaan Servis Terakhir',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            _buildCompletedJobTile(
-              customerName: 'Zulkifli (Banda Sakti)',
-              motor: 'Yamaha NMAX 155',
-              issue: 'Ganti Kampas Rem & Cek Radiator',
-              time: 'Hari ini, 10:15 WIB',
-              cost: 'Rp 145.000',
-              rating: '⭐⭐⭐⭐⭐ (5.0)',
-            ),
-            const SizedBox(height: 10),
-            _buildCompletedJobTile(
-              customerName: 'Muhammad Rizki (Muara Dua)',
-              motor: 'Honda Beat Street',
-              issue: 'Tambal Ban Tubeless Darurat',
-              time: 'Kemarin, 16:40 WIB',
-              cost: 'Rp 35.000',
-              rating: '⭐⭐⭐⭐⭐ (5.0)',
-            ),
-            const SizedBox(height: AppTokens.tabContentBottomPadding),
-          ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildMetricCard({
     required String title,
@@ -464,17 +630,23 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
         children: <Widget>[
           Icon(icon, color: color, size: 22),
           const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 11,
               color: AppColors.textSecondary,
@@ -486,8 +658,86 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
     );
   }
 
-  Widget _buildActiveDispatchCard(ServiceRequest order) {
+  Widget _buildActiveDispatchCard(
+    ServiceRequest order,
+    MechanicDispatchState dispatchState,
+  ) {
     final status = order.status;
+    final bool showLiveRoute = status == RequestStatus.accepted ||
+        status == RequestStatus.onTheWay ||
+        status == RequestStatus.inProgress;
+    final user = ref.watch(currentUserProvider);
+
+    MechanicLocationUpdate? liveUpdate;
+    if (showLiveRoute && order.latitude != null && order.longitude != null) {
+      final liveStream = ref.watch(
+        mechanicLiveLocationStreamProvider((
+          requestId: order.id,
+          destLat: order.latitude!,
+          destLng: order.longitude!,
+          mechanicId: dispatchState.mechanicId,
+          mechanicName: user?.fullName ?? 'Posisi Anda',
+          mechanicPhone: user?.phone,
+          initialMechLat: dispatchState.mechanicLat,
+          initialMechLng: dispatchState.mechanicLng,
+        )),
+      );
+      liveUpdate = liveStream.valueOrNull;
+    }
+
+    AsyncValue<OsrmRouteData>? pendingRoutePreview;
+    if (status == RequestStatus.pending &&
+        dispatchState.mechanicLat != null &&
+        dispatchState.mechanicLng != null &&
+        order.latitude != null &&
+        order.longitude != null) {
+      pendingRoutePreview = ref.watch(
+        osrmRoadPreviewProvider((
+          startLat: dispatchState.mechanicLat!,
+          startLng: dispatchState.mechanicLng!,
+          destLat: order.latitude!,
+          destLng: order.longitude!,
+        )),
+      );
+    }
+
+    String distanceLabelText;
+    if (liveUpdate != null) {
+      if (liveUpdate.isArrived) {
+        distanceLabelText = 'Tiba di lokasi';
+      } else if (liveUpdate.isLoadingRoute) {
+        distanceLabelText = 'Menghitung rute...';
+      } else if (liveUpdate.isRoadRouteAvailable) {
+        distanceLabelText =
+            'Rute: ${liveUpdate.distanceKm} km (~${liveUpdate.etaMinutes} mnt)';
+      } else if (liveUpdate.straightLineDistanceKm != null) {
+        distanceLabelText =
+            'Garis lurus: ${liveUpdate.straightLineDistanceKm!.toStringAsFixed(1)} km';
+      } else {
+        distanceLabelText = 'Rute tidak tersedia';
+      }
+    } else if (pendingRoutePreview != null) {
+      distanceLabelText = pendingRoutePreview.when(
+        loading: () => 'Menghitung rute jalan...',
+        error: (_, _) => 'Rute tidak tersedia',
+        data: (route) {
+          if (route.isOsrmRoadRoute && route.totalDistanceMeters > 0) {
+            final km = (route.totalDistanceMeters / 1000).toStringAsFixed(1);
+            final eta = (route.totalDurationSeconds / 60).ceil().clamp(1, 999);
+            return 'Rute: $km km (~$eta mnt)';
+          }
+          final straightKm = LiveTrackingService.calculateDistanceKm(
+            lat1: dispatchState.mechanicLat!,
+            lon1: dispatchState.mechanicLng!,
+            lat2: order.latitude!,
+            lon2: order.longitude!,
+          ).toStringAsFixed(1);
+          return 'Garis lurus: $straightKm km';
+        },
+      );
+    } else {
+      distanceLabelText = 'GPS Menunggu';
+    }
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -495,12 +745,17 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
         color: AppColors.surfaceBright,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: status == RequestStatus.pending ? AppColors.warning : AppColors.primary,
+          color: status == RequestStatus.pending
+              ? AppColors.warning
+              : AppColors.primary,
           width: 1.5,
         ),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: (status == RequestStatus.pending ? AppColors.warning : AppColors.primary).withValues(alpha: 0.12),
+            color: (status == RequestStatus.pending
+                    ? AppColors.warning
+                    : AppColors.primary)
+                .withValues(alpha: 0.12),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -514,7 +769,8 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
             children: <Widget>[
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: status.backgroundColor,
                     borderRadius: BorderRadius.circular(8),
@@ -541,12 +797,17 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'Radius: ~1.8 km',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+              Flexible(
+                flex: 0,
+                child: Text(
+                  distanceLabelText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -563,7 +824,11 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                   color: AppColors.cream,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.two_wheeler_rounded, color: AppColors.primary, size: 26),
+                child: const Icon(
+                  Icons.two_wheeler_rounded,
+                  color: AppColors.primary,
+                  size: 26,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -572,7 +837,10 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                   children: <Widget>[
                     Text(
                       order.motorcycleName ?? 'Sepeda Motor Pengguna',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -599,7 +867,11 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
             ),
             child: Text(
               '"${order.issueDescription}"',
-              style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: AppColors.textPrimary),
+              style: const TextStyle(
+                fontSize: 12,
+                fontStyle: FontStyle.italic,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -608,7 +880,11 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Icon(Icons.location_on_rounded, color: AppColors.primary, size: 18),
+              const Icon(
+                Icons.location_on_rounded,
+                color: AppColors.primary,
+                size: 18,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Column(
@@ -616,12 +892,18 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                   children: <Widget>[
                     Text(
                       order.addressText,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     if (order.cityRegency.isNotEmpty)
                       Text(
                         order.cityRegency,
-                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                   ],
                 ),
@@ -643,7 +925,11 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const Icon(Icons.flag_rounded, size: 13, color: AppColors.primary),
+                  const Icon(
+                    Icons.flag_rounded,
+                    size: 13,
+                    color: AppColors.primary,
+                  ),
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
@@ -661,19 +947,28 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
             ),
           ],
 
-          // Pratinjau Mini Peta jika koordinat tersedia
+          // Pratinjau Peta:
+          // - Sebelum diterima (pending): MiniMapPickerPreview statis area penjemputan
+          // - Setelah diterima: Peta Navigasi Rute Real-Time ala Google Maps / Gojek / Grab
           if (order.latitude != null && order.longitude != null) ...<Widget>[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: MiniMapPickerPreview(
-                latitude: order.latitude!,
-                longitude: order.longitude!,
-                address: order.addressText,
-                isWithinServiceArea: true,
-                height: 120,
+            if (!showLiveRoute)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: MiniMapPickerPreview(
+                  latitude: order.latitude!,
+                  longitude: order.longitude!,
+                  address: order.addressText,
+                  isWithinServiceArea: true,
+                  height: 120,
+                ),
+              )
+            else
+              _buildEmbeddedRouteCard(
+                order: order,
+                update: liveUpdate,
+                dispatchState: dispatchState,
               ),
-            ),
           ],
           const SizedBox(height: 14),
 
@@ -689,7 +984,11 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
               ),
               child: const Row(
                 children: <Widget>[
-                  Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.textSecondary),
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 16,
+                    color: AppColors.textSecondary,
+                  ),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -706,26 +1005,53 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
               ),
             ),
           ] else ...<Widget>[
-            // Tombol Kontak & Rute Peta (Hanya setelah order diterima)
+            // Tombol Kontak & Rute Google Maps (Hanya setelah order diterima)
             Row(
               children: <Widget>[
                 Expanded(
-                  child: OutlinedButton.icon(
+                  child: OutlinedButton(
                     key: const Key('call_customer_button'),
                     onPressed: () => _callCustomer(order.contactPhone),
-                    icon: const Icon(Icons.phone_rounded, size: 16),
-                    label: const Text('Hubungi Pengendara'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.textPrimary,
                       side: const BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Icon(Icons.phone_rounded, size: 16),
+                        SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Hubungi Pengendara',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
                   key: const Key('open_mechanic_route_button'),
-                  onPressed: () => _openMaps(order.latitude, order.longitude, order.addressText),
+                  onPressed: () => launchGoogleMapsDirections(
+                    context,
+                    destLat: order.latitude,
+                    destLng: order.longitude,
+                    originLat:
+                        liveUpdate?.latitude ?? dispatchState.mechanicLat,
+                    originLng:
+                        liveUpdate?.longitude ?? dispatchState.mechanicLng,
+                    fallbackAddress: order.addressText,
+                  ),
                   icon: const Icon(Icons.directions_rounded),
                   tooltip: 'Buka Rute di Google Maps',
                   style: IconButton.styleFrom(
@@ -737,7 +1063,8 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
             ),
             const SizedBox(height: 12),
             // Kartu Berbagi Lokasi Real-Time (GPS) seperti Gojek / Grab
-            if (status == RequestStatus.onTheWay || status == RequestStatus.accepted) ...<Widget>[
+            if (status == RequestStatus.onTheWay ||
+                status == RequestStatus.accepted) ...<Widget>[
               Container(
                 key: const Key('mechanic_gps_broadcast_card'),
                 padding: const EdgeInsets.all(12),
@@ -751,7 +1078,10 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        const LivePulsingDot(color: AppColors.emerald, size: 10),
+                        const LivePulsingDot(
+                          color: AppColors.emerald,
+                          size: 10,
+                        ),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
@@ -770,17 +1100,24 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                           onChanged: (val) {
                             setState(() => _isSharingGps = val);
                             if (val) {
-                              ref.read(liveTrackingServiceProvider).startBroadcastingLocation(
-                                requestId: order.id,
-                                mechanicId: 'mech-01',
-                              );
+                              ref
+                                  .read(liveTrackingServiceProvider)
+                                  .startBroadcastingLocation(
+                                    requestId: order.id,
+                                    mechanicId: dispatchState.mechanicId,
+                                  );
                               AppToast.showSuccess(
                                 context,
                                 'Berbagi lokasi GPS aktif. Pengendara dapat melacak rute Anda secara live.',
                               );
                             } else {
-                              ref.read(liveTrackingServiceProvider).stopBroadcastingLocation(order.id);
-                              AppToast.showInfo(context, 'Berbagi lokasi dinonaktifkan.');
+                              ref
+                                  .read(liveTrackingServiceProvider)
+                                  .stopBroadcastingLocation(order.id);
+                              AppToast.showInfo(
+                                context,
+                                'Berbagi lokasi dinonaktifkan.',
+                              );
                             }
                           },
                         ),
@@ -801,7 +1138,7 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
               const SizedBox(height: 12),
             ],
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 6),
 
           // Tombol Alur Kerja Berdasarkan Status (Sequence Diagram UC-03)
           if (status == RequestStatus.pending) ...<Widget>[
@@ -853,6 +1190,189 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
     );
   }
 
+  Widget _buildEmbeddedRouteCard({
+    required ServiceRequest order,
+    required MechanicLocationUpdate? update,
+    required MechanicDispatchState dispatchState,
+  }) {
+    final custLat = order.latitude ?? 5.1782;
+    final custLng = order.longitude ?? 97.1390;
+    final mechLat = update?.latitude ??
+        dispatchState.mechanicLat ??
+        (custLat + 0.0085);
+    final mechLng = update?.longitude ??
+        dispatchState.mechanicLng ??
+        (custLng + 0.0075);
+    final bool arrived = order.status == RequestStatus.inProgress ||
+        (update?.isArrived ?? false);
+
+    return Container(
+      key: const Key('mechanic_embedded_live_route_card'),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary, width: 1.3),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          // Header Turn-by-Turn Mini Banner
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            color: const Color(0xFF0F4C3A),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  maneuverIconData(update?.nextManeuver ?? 'straight'),
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    arrived
+                        ? 'Anda telah tiba di lokasi pelanggan'
+                        : '${formatDistanceMeters(update?.nextStepDistanceMeters ?? 250)} • ${update?.currentInstruction ?? 'Menyiapkan rute jalan OSRM...'}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Peta Rute Live
+          SizedBox(
+            height: 215,
+            child: MotocareLiveOsmMap(
+              key: const Key('mechanic_embedded_osm_map'),
+              userLat: custLat,
+              userLng: custLng,
+              mechLat: mechLat,
+              mechLng: mechLng,
+              heading: update?.heading ?? 45.0,
+              isArrived: order.status == RequestStatus.inProgress,
+              mechanicName: 'Posisi Anda',
+              destinationLabel: 'Lokasi Pelanggan',
+              isMechanicView: true,
+              routeWaypoints: update?.routeWaypoints ?? const <List<double>>[],
+              fullRouteWaypoints:
+                  update?.fullRouteWaypoints ?? const <List<double>>[],
+              followMechanic: true,
+              showRecenterButton: true,
+            ),
+          ),
+          // Footer ETA, Jarak & Tombol Navigasi Layar Penuh
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        arrived
+                            ? 'Tiba di Lokasi'
+                            : (update == null || update.isLoadingRoute)
+                                ? 'Menghitung rute jalan...'
+                                : update.isRoadRouteAvailable
+                                    ? '~${update.etaMinutes} Menit • ${update.distanceKm} km'
+                                    : 'Rute jalan tidak tersedia',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: (update != null &&
+                                  !update.isRoadRouteAvailable &&
+                                  !update.isLoadingRoute &&
+                                  !arrived)
+                              ? AppColors.error
+                              : AppColors.primary,
+                        ),
+                      ),
+                      Text(
+                        arrived
+                            ? 'Siap memeriksa kendaraan pelanggan'
+                            : (update != null &&
+                                    !update.isRoadRouteAvailable &&
+                                    !update.isLoadingRoute)
+                                ? (update.straightLineDistanceKm != null
+                                    ? 'Garis lurus: ${update.straightLineDistanceKm!.toStringAsFixed(1)} km • Ketuk Muat Ulang'
+                                    : 'Periksa koneksi internet Anda')
+                                : 'Jarak & ETA sesuai rute jalan raya OSRM',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (update != null &&
+                    !update.isRoadRouteAvailable &&
+                    !update.isLoadingRoute &&
+                    !arrived)
+                  IconButton(
+                    tooltip: 'Muat ulang rute jalan',
+                    onPressed: () => ref
+                        .read(liveTrackingServiceProvider)
+                        .retryRoute(order.id),
+                    icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
+                  ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  key: const Key('mechanic_open_full_navigation_button'),
+                  onPressed: () => context.push('/mechanic/navigate'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1A73E8),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.navigation_rounded, size: 16),
+                      SizedBox(width: 5),
+                      Text(
+                        'Navigasi',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCompletedJobTile({
     required String customerName,
     required String motor,
@@ -879,7 +1399,10 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                   customerName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -894,7 +1417,13 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          Text('$motor • $issue', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          Text(
+            '$motor • $issue',
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -904,11 +1433,20 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
                   time,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
-              Text(rating, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              Text(
+                rating,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ],
@@ -916,4 +1454,3 @@ class _MechanicHomeScreenState extends ConsumerState<MechanicHomeScreen> {
     );
   }
 }
-

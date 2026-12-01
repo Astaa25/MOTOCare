@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motocare/core/utils/formatters.dart';
 import 'package:motocare/core/utils/validators.dart';
 
 void main() {
@@ -79,11 +81,33 @@ void main() {
       expect(AppValidators.validateProductionYear('bukan-tahun'), isNotNull);
     });
 
-    test('Validasi Plat Nomor Motor', () {
+    test('Validasi Plat Nomor Motor & Formatter Auto-Uppercase', () {
       expect(AppValidators.validateLicensePlate(null), isNull); // Opsional
       expect(AppValidators.validateLicensePlate(''), isNull);
       expect(AppValidators.validateLicensePlate('BL 1234 AB'), isNull);
+      expect(AppValidators.validateLicensePlate('bk 1234 ab'), isNull);
+      expect(AppValidators.validateLicensePlate('B@ 123'), isNotNull); // Karakter ilegal
       expect(AppValidators.validateLicensePlate('BL 123456789012'), isNotNull); // > 12
+
+      final formatter = UpperCaseTextInputFormatter();
+      final result1 = formatter.formatEditUpdate(
+        const TextEditingValue(text: ''),
+        const TextEditingValue(
+          text: 'bk 1234 ab',
+          selection: TextSelection.collapsed(offset: 10),
+        ),
+      );
+      expect(result1.text, 'BK 1234 AB');
+      expect(result1.selection.baseOffset, 10);
+
+      final result2 = formatter.formatEditUpdate(
+        const TextEditingValue(text: 'Bk 1234 A'),
+        const TextEditingValue(
+          text: 'Bk 1234 Ab',
+          selection: TextSelection.collapsed(offset: 10),
+        ),
+      );
+      expect(result2.text, 'BK 1234 AB');
     });
 
     test('Validasi Tanggal Servis - Tidak di Masa Depan', () {

@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/config/env.dart';
 import '../../../../core/services/live_tracking_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/motocare_osm_map.dart';
+import '../../../../core/widgets/route_navigation_helpers.dart';
 import '../../domain/request_status.dart';
 import '../../domain/service_request.dart';
+import '../live_tracking_screen.dart';
 
 /// Kartu Pelacakan Montir Real-Time (Gojek / Grab Live Map Embedded)
 /// Menampilkan peta OpenStreetMap interaktif, jalur OSRM, motor bergerak real-time,
@@ -95,38 +98,68 @@ class _SimulatedMechanicTrackingCardState
         status == RequestStatus.completed;
     final destLat = widget.request.latitude ?? 5.1801;
     final destLng = widget.request.longitude ?? 97.1402;
-    final rawMechName = widget.request.mechanic?.name ?? 'Bang Rudi Pratama';
+    final rawMechName =
+        widget.request.mechanic?.name ?? 'Mekanik Terverifikasi';
     final cleanMechName = AppEnv.showDemoFeatures
         ? rawMechName
         : rawMechName.replaceFirst('[Demo] ', '').trim();
-    final mechPhone = widget.request.mechanic?.phone ?? '081269112201';
+    final mechPhone = widget.request.mechanic?.phone;
 
     final liveStream = ref.watch(
       mechanicLiveLocationStreamProvider((
         requestId: widget.request.id,
         destLat: destLat,
         destLng: destLng,
+        mechanicId: widget.request.mechanic?.id ?? widget.request.mechanicId,
         mechanicName: cleanMechName,
         mechanicPhone: mechPhone,
+        initialMechLat: widget.request.mechanic?.latitude,
+        initialMechLng: widget.request.mechanic?.longitude,
       )),
     );
 
     final liveUpdate = liveStream.valueOrNull;
+    final bool isRouteLoading =
+        !isArrived && (liveUpdate?.isLoadingRoute ?? !_isWidgetTestEnv);
+    final bool isRouteAvailable = isArrived ||
+        (liveUpdate != null
+            ? liveUpdate.isRoadRouteAvailable
+            : _isWidgetTestEnv);
     final double displayDistanceKm = isArrived
         ? 0.0
         : (liveUpdate?.distanceKm ?? widget.initialDistanceKm);
     final int displayEtaMinutes = isArrived
         ? 0
         : (liveUpdate?.etaMinutes ?? widget.initialEtaMinutes);
+    final String distanceDisplayText = (isArrived || (liveUpdate?.isArrived ?? false))
+        ? '0 km (Tiba)'
+        : isRouteLoading
+            ? 'Menghitung...'
+            : isRouteAvailable
+                ? '${displayDistanceKm.toStringAsFixed(1)} km'
+                : 'Tidak tersedia';
+    final String etaDisplayText = (isArrived || (liveUpdate?.isArrived ?? false))
+        ? 'Sudah Tiba'
+        : isRouteLoading
+            ? 'Memuat rute...'
+            : isRouteAvailable
+                ? '$displayEtaMinutes menit'
+                : 'Belum tersedia';
     final double mechLat = isArrived
         ? destLat
-        : (liveUpdate?.latitude ?? (destLat + 0.0085));
+        : (liveUpdate?.latitude ??
+            widget.request.mechanic?.latitude ??
+            (destLat + 0.0085));
     final double mechLng = isArrived
         ? destLng
-        : (liveUpdate?.longitude ?? (destLng + 0.0075));
+        : (liveUpdate?.longitude ??
+            widget.request.mechanic?.longitude ??
+            (destLng + 0.0075));
     final double heading = liveUpdate?.heading ?? 215.0;
     final List<List<double>> routeWaypoints =
         liveUpdate?.routeWaypoints ?? const <List<double>>[];
+    final List<List<double>> fullRouteWaypoints =
+        liveUpdate?.fullRouteWaypoints ?? const <List<double>>[];
 
     return Container(
       key: const Key('simulated_mechanic_tracking_card'),
@@ -213,6 +246,54 @@ class _SimulatedMechanicTrackingCardState
                         ],
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 0,
+                  child: OutlinedButton(
+                    key: const Key('open_fullscreen_live_tracking_button'),
+                    onPressed: () {
+                      final router = GoRouter.maybeOf(context);
+                      if (router != null) {
+                        router.push('/help/${widget.request.id}/live-tracking');
+                      } else {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => LiveTrackingScreen(
+                              requestId: widget.request.id,
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF1A73E8),
+                      side: const BorderSide(color: Color(0xFF1A73E8)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(Icons.fullscreen_rounded, size: 15),
+                        SizedBox(width: 3),
+                        Text(
+                          'Peta Penuh',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -352,9 +433,38 @@ class _SimulatedMechanicTrackingCardState
             ),
           ],
 
-          // 4. Peta Live OpenStreetMap Terintegrasi Langsung (Gerak Real-Time Ala Gojek/Grab)
+          // 4. Banner Instruksi Rute + Peta Live OpenStreetMap (Gerak Real-Time Ala Google Maps/Gojek/Grab)
+          if (!isArrived && liveUpdate != null)
+            Container(
+              key: const Key('embedded_tracking_route_banner'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              color: const Color(0xFF0F4C3A),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    maneuverIconData(liveUpdate.nextManeuver),
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${formatDistanceMeters(liveUpdate.nextStepDistanceMeters)} • ${liveUpdate.currentInstruction}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           SizedBox(
-            height: 290,
+            height: 235,
             width: double.infinity,
             child: MotocareLiveOsmMap(
               key: const Key('interactive_live_osm_map'),
@@ -366,6 +476,7 @@ class _SimulatedMechanicTrackingCardState
               isArrived: isArrived,
               mechanicName: cleanMechName,
               routeWaypoints: routeWaypoints,
+              fullRouteWaypoints: fullRouteWaypoints,
               followMechanic: true,
               showRecenterButton: true,
             ),
@@ -389,8 +500,8 @@ class _SimulatedMechanicTrackingCardState
                       children: <Widget>[
                         Text(
                           AppEnv.showDemoFeatures
-                              ? 'Jarak Tersisa (Simulasi)'
-                              : 'Jarak Tersisa',
+                              ? 'Jarak Rute Jalan (Simulasi)'
+                              : 'Jarak Rute Jalan',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -398,17 +509,30 @@ class _SimulatedMechanicTrackingCardState
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          key: const Key('tracking_remaining_distance'),
-                          isArrived || (liveUpdate?.isArrived ?? false)
-                              ? '0 km (Tiba)'
-                              : '${displayDistanceKm.toStringAsFixed(1)} km',
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            key: const Key('tracking_remaining_distance'),
+                            distanceDisplayText,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
+                        if (!isArrived &&
+                            !isRouteLoading &&
+                            !isRouteAvailable &&
+                            liveUpdate?.straightLineDistanceKm != null)
+                          Text(
+                            'Garis lurus: ${liveUpdate!.straightLineDistanceKm!.toStringAsFixed(1)} km',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -436,19 +560,37 @@ class _SimulatedMechanicTrackingCardState
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          key: const Key('tracking_eta_time'),
-                          isArrived || (liveUpdate?.isArrived ?? false)
-                              ? 'Sudah Tiba'
-                              : '$displayEtaMinutes menit',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: isArrived || (liveUpdate?.isArrived ?? false)
-                                ? AppColors.success
-                                : AppColors.primary,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            key: const Key('tracking_eta_time'),
+                            etaDisplayText,
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: isArrived || (liveUpdate?.isArrived ?? false)
+                                  ? AppColors.success
+                                  : isRouteAvailable
+                                      ? AppColors.primary
+                                      : AppColors.textSecondary,
+                            ),
                           ),
                         ),
+                        if (!isArrived && !isRouteLoading && !isRouteAvailable)
+                          GestureDetector(
+                            onTap: () => ref
+                                .read(liveTrackingServiceProvider)
+                                .retryRoute(widget.request.id),
+                            child: const Text(
+                              'Ketuk muat ulang rute',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),

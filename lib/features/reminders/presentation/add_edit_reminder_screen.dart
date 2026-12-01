@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/config/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../auth/presentation/auth_state_provider.dart';
@@ -231,7 +231,7 @@ class _AddEditReminderScreenState extends ConsumerState<AddEditReminderScreen> {
           title: 'Pengingat Disimpan',
           message: 'Jadwal servis berhasil dicatat dan akan dipantau otomatis.',
         );
-        if (mounted) context.pop();
+        if (mounted) safeNavigateBack(context, fallbackRoute: '/reminders');
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -267,7 +267,7 @@ class _AddEditReminderScreenState extends ConsumerState<AddEditReminderScreen> {
           title: 'Pengingat Diperbarui',
           message: 'Perubahan jadwal pengingat servis berhasil disimpan.',
         );
-        if (mounted) context.pop();
+        if (mounted) safeNavigateBack(context, fallbackRoute: '/reminders');
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -286,6 +286,7 @@ class _AddEditReminderScreenState extends ConsumerState<AddEditReminderScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        leading: const AppBarBackButton(fallbackRoute: '/reminders'),
         title: Text(
           isEdit ? 'Ubah Pengingat Servis' : 'Buat Pengingat Servis',
           style: const TextStyle(
@@ -506,36 +507,49 @@ class _AddEditReminderScreenState extends ConsumerState<AddEditReminderScreen> {
               ),
               const SizedBox(height: 10),
 
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('reminder_interval_km_field'),
-                      controller: _intervalKmController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: 'Interval KM',
-                        hintText: 'Contoh: 3000',
-                        suffixText: 'km',
-                      ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final intervalKmField = TextFormField(
+                    key: const Key('reminder_interval_km_field'),
+                    controller: _intervalKmController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Interval KM',
+                      hintText: 'Contoh: 3000',
+                      suffixText: 'km',
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('reminder_interval_months_field'),
-                      controller: _intervalMonthsController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: 'Interval Bulan',
-                        hintText: 'Contoh: 3',
-                        suffixText: 'bulan',
-                      ),
+                  );
+                  final intervalMonthsField = TextFormField(
+                    key: const Key('reminder_interval_months_field'),
+                    controller: _intervalMonthsController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Interval Bulan',
+                      hintText: 'Contoh: 3',
+                      suffixText: 'bulan',
                     ),
-                  ),
-                ],
+                  );
+
+                  if (constraints.maxWidth < 330) {
+                    return Column(
+                      children: <Widget>[
+                        intervalKmField,
+                        const SizedBox(height: 12),
+                        intervalMonthsField,
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: <Widget>[
+                      Expanded(child: intervalKmField),
+                      const SizedBox(width: 12),
+                      Expanded(child: intervalMonthsField),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 32),
 

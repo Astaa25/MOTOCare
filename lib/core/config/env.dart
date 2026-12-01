@@ -24,6 +24,13 @@ abstract class AppEnv {
     defaultValue: true,
   );
 
+  /// Feature flag pemanggilan Edge Function `maps-proxy` (aktif hanya jika
+  /// fungsi tersebut sudah dideploy di Supabase agar web tidak mengalami error CORS 404).
+  static const bool mapsProxyEnabled = bool.fromEnvironment(
+    'MAPS_PROXY_ENABLED',
+    defaultValue: false,
+  );
+
   /// Mode Finishing (Produksi): Secara default true agar aplikasi langsung siap
   /// produksi tanpa label/lencana/shortcut demo atau simulasi.
   static bool _finishingModeOverride = false;

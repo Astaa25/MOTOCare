@@ -131,10 +131,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
 
             // --- FORMULIR MASUK ---
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-              child: Form(
-                key: _formKey,
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+                  child: Form(
+                    key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -350,7 +353,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 32),
+        ),
+      ),
+      const SizedBox(height: 32),
         ],
       ),
     ),

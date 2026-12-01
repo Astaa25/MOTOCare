@@ -1,11 +1,11 @@
 {
-    "name": "motocare",
-    "short_name": "motocare",
+    "name": "MotoCare",
+    "short_name": "MotoCare",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF6F0",
+    "theme_color": "#E7543E",
+    "description": "Aplikasi perawatan sepeda motor, pengingat servis, dan panggilan mekanik darurat real-time.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

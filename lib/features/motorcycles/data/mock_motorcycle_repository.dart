@@ -7,6 +7,7 @@ import 'motorcycle_catalog.dart';
 
 /// Implementasi Mock MotorcycleRepository untuk testing dan mode offline
 class MockMotorcycleRepository implements MotorcycleRepository {
+  static int _nextIdSeq = 0;
   final List<Motorcycle> _motorcycles = <Motorcycle>[];
   final StreamController<List<Motorcycle>> _streamController =
       StreamController<List<Motorcycle>>.broadcast();
@@ -33,6 +34,7 @@ class MockMotorcycleRepository implements MotorcycleRepository {
           transmission: 'Otomatis (CVT)',
           fuelType: 'Pertamax (RON 92)',
           photoUrl: MotorcycleCatalog.assetVario,
+          isActive: true,
           createdAt: DateTime.now().subtract(const Duration(days: 60)),
           updatedAt: DateTime.now().subtract(const Duration(days: 5)),
         ),
@@ -123,7 +125,13 @@ class MockMotorcycleRepository implements MotorcycleRepository {
     if (simulateDelay) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    final userMotors = _motorcycles.where((m) => m.userId == userId || userId == 'demo-user-id').toList();
+    final userMotors = _motorcycles
+        .where((m) => m.userId == userId || userId == 'demo-user-id')
+        .toList()
+      ..sort((a, b) {
+        if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+        return a.createdAt.compareTo(b.createdAt);
+      });
     return Result.success(userMotors);
   }
 
@@ -132,9 +140,14 @@ class MockMotorcycleRepository implements MotorcycleRepository {
     if (simulateDelay) {
       await Future<void>.delayed(const Duration(milliseconds: 30));
     }
-    final userMotors = _motorcycles.where((m) => m.userId == userId || userId == 'demo-user-id').toList();
+    final userMotors = _motorcycles
+        .where((m) => m.userId == userId || userId == 'demo-user-id')
+        .toList();
     if (userMotors.isEmpty) {
       return const Result.success(null);
+    }
+    for (final m in userMotors) {
+      if (m.isActive) return Result.success(m);
     }
     return Result.success(userMotors.first);
   }
@@ -166,19 +179,36 @@ class MockMotorcycleRepository implements MotorcycleRepository {
     String? transmission,
     String? fuelType,
     String? photoUrl,
+    bool setAsActive = false,
   }) async {
     if (simulateDelay) {
       await Future<void>.delayed(const Duration(milliseconds: 80));
     }
     final now = DateTime.now();
     final spec = MotorcycleCatalog.findSpec(brand, model);
+    final userMotors = _motorcycles
+        .where((m) => m.userId == userId || userId == 'demo-user-id')
+        .toList();
+    final bool hasActive = userMotors.any((m) => m.isActive);
+    final bool becomeActive = userMotors.isEmpty || setAsActive || !hasActive;
+
+    if (becomeActive) {
+      for (int i = 0; i < _motorcycles.length; i++) {
+        if ((_motorcycles[i].userId == userId || userId == 'demo-user-id') &&
+            _motorcycles[i].isActive) {
+          _motorcycles[i] = _motorcycles[i].copyWith(isActive: false);
+        }
+      }
+    }
+
+    final cleanPlate = licensePlate?.trim().toUpperCase();
     final newMotor = Motorcycle(
-      id: 'motor-${DateTime.now().millisecondsSinceEpoch}',
+      id: 'motor-${DateTime.now().millisecondsSinceEpoch}-${++_nextIdSeq}',
       userId: userId,
       brand: brand.trim(),
       model: model.trim(),
       productionYear: productionYear,
-      licensePlate: licensePlate?.trim().toUpperCase(),
+      licensePlate: (cleanPlate != null && cleanPlate.isNotEmpty) ? cleanPlate : null,
       currentMileage: currentMileage,
       mileageUpdatedAt: now,
       color: (color != null && color.trim().isNotEmpty) ? color.trim() : spec.defaultColor,
@@ -189,13 +219,47 @@ class MockMotorcycleRepository implements MotorcycleRepository {
           : spec.transmission,
       fuelType: (fuelType != null && fuelType.trim().isNotEmpty) ? fuelType.trim() : spec.fuelType,
       photoUrl: (photoUrl != null && photoUrl.trim().isNotEmpty) ? photoUrl.trim() : spec.assetPath,
+      isActive: becomeActive,
       createdAt: now,
       updatedAt: now,
     );
 
-    _motorcycles.insert(0, newMotor);
+    _motorcycles.add(newMotor);
     _notify();
     return Result.success(newMotor);
+  }
+
+  @override
+  Future<Result<Motorcycle>> setActiveMotorcycle({
+    required String userId,
+    required String motorcycleId,
+  }) async {
+    if (simulateDelay) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    final targetIdx = _motorcycles.indexWhere((m) => m.id == motorcycleId);
+    if (targetIdx == -1) {
+      return const Result.failure(NotFoundException('Sepeda motor tidak ditemukan'));
+    }
+
+    final ownerId = _motorcycles[targetIdx].userId;
+    final now = DateTime.now();
+    for (int i = 0; i < _motorcycles.length; i++) {
+      if (_motorcycles[i].userId == ownerId ||
+          _motorcycles[i].userId == userId ||
+          userId == 'demo-user-id') {
+        final bool isTarget = _motorcycles[i].id == motorcycleId;
+        if (_motorcycles[i].isActive != isTarget) {
+          _motorcycles[i] = _motorcycles[i].copyWith(
+            isActive: isTarget,
+            updatedAt: now,
+          );
+        }
+      }
+    }
+
+    _notify();
+    return Result.success(_motorcycles[targetIdx]);
   }
 
   @override
@@ -251,7 +315,15 @@ class MockMotorcycleRepository implements MotorcycleRepository {
       return const Result.failure(NotFoundException('Sepeda motor tidak ditemukan'));
     }
 
-    _motorcycles.removeAt(index);
+    final removed = _motorcycles.removeAt(index);
+    if (removed.isActive) {
+      final remainingIdx =
+          _motorcycles.indexWhere((m) => m.userId == removed.userId);
+      if (remainingIdx != -1) {
+        _motorcycles[remainingIdx] =
+            _motorcycles[remainingIdx].copyWith(isActive: true);
+      }
+    }
     _notify();
     return const Result.success(null);
   }

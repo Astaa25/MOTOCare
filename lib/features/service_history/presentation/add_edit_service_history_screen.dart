@@ -4,6 +4,7 @@ import '../../../core/config/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_back_button.dart';
 import '../../../core/widgets/app_dialogs.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -212,6 +213,9 @@ class _AddEditServiceHistoryScreenState
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        leading: AppBarBackButton(
+          fallbackRoute: '/motors/${widget.motorcycleId}/services',
+        ),
         title: Text(title),
       ),
       body: SafeArea(

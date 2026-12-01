@@ -36,6 +36,7 @@ class Mechanic {
       id: (json['id'] ?? '') as String,
       profileId: (json['user_id'] ?? json['profile_id'] ?? '') as String,
       name: (json['full_name'] ??
+              json['display_name'] ??
               json['name'] ??
               profileMap?['full_name'] ??
               'Mekanik MotoCare') as String,
